@@ -1,0 +1,19 @@
+{
+    "livePreview.defaultPreviewPath": "/src/web/static/index.html",
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/src",
+        "./src"
+    ],
+    "python.autoComplete.extraPaths": [
+        "${workspaceFolder}/src",
+        "./src"
+    ],
+    "python.testing.unittestArgs": [
+        "-v",
+        "-s",
+        "./tests",
+        "-p",
+        "test_*.py"
+    ],
+    "python.testing.unittestEnabled": true
+}

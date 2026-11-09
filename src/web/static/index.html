@@ -1,0 +1,3538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NMS Flora — Dealer Flower Mandi Billing System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #0284c7;
+      --primary-dark: #0369a1;
+      --primary-light: #e0f2fe;
+      --accent: #10b981;
+      --accent-dark: #047857;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.06), 0 2px 4px -2px rgb(0 0 0 / 0.04);
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+    body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+                  
+    /* Header */
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: white;
+      padding: 0.85rem 1.5rem;
+      border-bottom: 3px solid var(--primary);
+    }
+    .header-top {
+      font-size: 0.72rem;
+      text-align: center;
+      color: #94a3b8;
+      letter-spacing: 0.5px;
+      margin-bottom: 0.25rem;
+    }
+    .header-main {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .brand-title { font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; }
+    .brand-title span.badge { background: var(--primary); font-size: 0.7rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; }
+    .header-info { font-size: 0.78rem; color: #cbd5e1; text-align: right; }
+
+    /* Nav Tabs */
+    nav.tabs {
+      background: white;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 0.5rem;
+      padding: 0.5rem 1.5rem 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    nav.tabs button {
+      background: none;
+      border: none;
+      padding: 0.75rem 1.25rem;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      transition: all 0.2s;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    nav.tabs button.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+
+    /* Container */
+    main.container {
+      max-width: 1300px;
+      width: 100%;
+      margin: 1.25rem auto;
+      padding: 0 1rem;
+      flex: 1;
+    }
+
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Cards */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-title {
+      font-size: 1.15rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.75rem;
+    }
+
+    /* Batch Status Banner */
+    .batch-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1.25rem;
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+    }
+    .batch-draft { background: #fefce8; border: 1.5px solid #fef08a; color: #854d0e; }
+    .batch-saved { background: #eff6ff; border: 1.5px solid #bfdbfe; color: #1e40af; }
+    .batch-authenticated { background: #f0fdf4; border: 1.5px solid #bbf7d0; color: #166534; }
+
+    /* Active Dealer Lock Banner */
+    .dealer-lock-banner {
+      background: #f0f9ff;
+      border: 1.5px solid #bae6fd;
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+      margin-bottom: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .dealer-lock-info { display: flex; align-items: center; gap: 0.75rem; font-weight: 600; }
+    .dealer-lock-info .sl-badge { background: var(--primary); color: white; padding: 2px 8px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; }
+
+    /* Autocomplete Suggestions Box */
+    .autocomplete-wrapper { position: relative; width: 100%; }
+    .autocomplete-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: white;
+      border: 1.5px solid var(--primary);
+      border-top: none;
+      border-radius: 0 0 6px 6px;
+      max-height: 220px;
+      overflow-y: auto;
+      z-index: 100;
+      box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+      display: none;
+    }
+    .autocomplete-item {
+      padding: 0.6rem 0.85rem;
+      cursor: pointer;
+      font-size: 0.92rem;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+    }
+    .autocomplete-item:hover, .autocomplete-item.active { background-color: #f0fdf4; color: var(--primary-dark); }
+    .autocomplete-item .match-key { font-weight: 700; color: var(--primary); }
+
+    /* Forms & Structured Input Grid - All Writing Details in One Line */
+    .writing-bar-single-line {
+      display: flex;
+      align-items: flex-end;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      background: white;
+      padding: 0.35rem 0;
+      width: 100%;
+    }
+    .wb-serial { width: 85px; flex-shrink: 0; }
+    .wb-dealer { flex: 1.6; min-width: 180px; }
+    .wb-variety { flex: 1.6; min-width: 180px; }
+    .wb-qty { width: 105px; flex-shrink: 0; }
+    .wb-rate { width: 100px; flex-shrink: 0; }
+    .wb-amount { width: 130px; flex-shrink: 0; }
+    .wb-add-btn { flex-shrink: 0; }
+    .wb-new-btn { flex-shrink: 0; }
+
+    .live-single-amount-badge {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+      border: 1.5px solid #6ee7b7;
+      border-radius: 8px;
+      padding: 0 0.85rem;
+      color: #047857;
+      font-weight: 800;
+      font-size: 1.1rem;
+      box-shadow: 0 1px 3px rgba(16, 185, 129, 0.1);
+      width: 100%;
+    }
+
+    #dealer-name-input, .dealer-uppercase {
+      text-transform: uppercase !important;
+      font-weight: 700 !important;
+      letter-spacing: 0.5px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #334155;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .label-hint {
+      font-size: 0.68rem;
+      color: var(--muted);
+      font-weight: 500;
+      text-transform: none;
+    }
+    input, select, textarea {
+      height: 44px;
+      padding: 0.65rem 0.95rem;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: all 0.2s ease-in-out;
+      background: white;
+      color: #0f172a;
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.15);
+    }
+    .input-serial {
+      font-weight: 800;
+      font-size: 1.15rem;
+      color: #1e40af;
+      text-align: center;
+      background: #eff6ff;
+      border-color: #bfdbfe;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+
+    /* Live Dynamic Calculation Pod */
+    .calc-preview-pod {
+      flex: 1;
+      min-width: 280px;
+      background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+      border: 1.5px solid #86efac;
+      border-radius: 10px;
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08);
+      transition: all 0.25s ease;
+    }
+    .calc-item { display: flex; flex-direction: column; }
+    .calc-item span.label { font-size: 0.68rem; color: #166534; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .calc-item span.val { font-size: 1.15rem; font-weight: 700; color: #14532d; font-family: 'JetBrains Mono', monospace; }
+    .calc-item.grand-total span.val { font-size: 1.45rem; color: #047857; font-weight: 800; }
+
+    /* Form Actions Bar */
+    .form-actions-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 0.75rem;
+      padding-top: 1rem;
+      border-top: 1px dashed var(--border);
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .smart-learning-tip {
+      font-size: 0.82rem;
+      color: #475569;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-group-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      flex-wrap: wrap;
+    }
+
+    /* Tactile Buttons & Badges */
+    .btn {
+      height: 44px;
+      padding: 0.65rem 1.35rem;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+      user-select: none;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      color: white;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+    }
+    .btn-submit-line {
+      font-size: 1rem;
+      padding: 0.75rem 1.85rem;
+      font-weight: 700;
+    }
+    .btn-next-dealer {
+      background: #ffffff;
+      border: 1.5px solid #93c5fd;
+      color: #1e40af;
+      font-weight: 600;
+    }
+    .btn-next-dealer:hover {
+      background: #eff6ff;
+      border-color: #3b82f6;
+    }
+    .btn-success {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+      color: white;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+    .btn-success:hover {
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-sm { height: 36px; padding: 0.35rem 0.85rem; font-size: 0.82rem; }
+    .btn-outline { background: white; border: 1.5px solid var(--border); color: var(--text); }
+    .btn-outline:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .kbd-badge {
+      font-size: 0.68rem;
+      background: rgba(0, 0, 0, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .btn-primary .kbd-badge { background: rgba(255, 255, 255, 0.25); color: white; }
+
+    /* Row Added Highlight Animation */
+    @keyframes rowAddedPulse {
+      0% { background-color: #bfdbfe; }
+      50% { background-color: #e0f2fe; }
+      100% { background-color: transparent; }
+    }
+    .new-row-highlight {
+      animation: rowAddedPulse 1.8s ease-out;
+    }
+
+    /* Table Improvements */
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin-top: 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 0.75rem 0.95rem; border-bottom: 1px solid var(--border); text-align: left; }
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #475569;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    tbody tr:nth-child(even) { background-color: #fbfcfe; }
+    tbody tr:hover { background-color: #f0f9ff; }
+    .clickable-row { cursor: pointer; transition: background-color 0.15s ease; }
+    .clickable-row:hover { background-color: #e0f2fe !important; }
+    tfoot tr { background-color: #f8fafc; font-weight: 700; border-top: 2px solid #cbd5e1; }
+
+    /* SVG Scaling Safeguards Across All Viewports */
+    svg {
+      max-width: 100%;
+      height: auto;
+      flex-shrink: 0;
+      display: inline-block;
+      vertical-align: middle;
+    }
+
+    /* Print Preview Responsive Scroll Wrapper */
+    .print-preview-scroll-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px;
+      border-radius: 8px;
+    }
+
+    /* Responsive Mobile & Tablet Layout Media Queries */
+    @media (max-width: 1024px) {
+      .writing-bar-single-line {
+        gap: 0.5rem;
+      }
+      .wb-serial { width: 75px; }
+      .wb-dealer, .wb-variety { min-width: 150px; }
+      .wb-qty, .wb-rate { width: 90px; }
+      .wb-amount { width: 115px; }
+    }
+
+    @media (max-width: 768px) {
+      header { padding: 0.75rem 1rem; }
+      .brand-title { font-size: 1.15rem; }
+      .header-info { text-align: left; margin-top: 0.25rem; }
+      main.container { margin: 0.75rem auto; padding: 0 0.5rem; }
+      .card { padding: 1rem; border-radius: 8px; }
+
+      nav.tabs {
+        padding: 0.35rem 0.5rem 0;
+        gap: 0.35rem;
+      }
+      nav.tabs button {
+        padding: 0.6rem 0.9rem;
+        font-size: 0.82rem;
+      }
+
+      .writing-bar-single-line {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+      }
+      .wb-serial { grid-column: 1 / 2; width: 100% !important; }
+      .wb-dealer { grid-column: 1 / -1; width: 100% !important; }
+      .wb-variety { grid-column: 1 / -1; width: 100% !important; }
+      .wb-qty { width: 100% !important; }
+      .wb-rate { width: 100% !important; }
+      .wb-amount { grid-column: 1 / -1; width: 100% !important; }
+      .wb-add-btn { grid-column: 1 / -1; width: 100% !important; }
+      .wb-new-btn { grid-column: 1 / -1; width: 100% !important; }
+      .wb-add-btn .btn, .wb-new-btn .btn { width: 100% !important; height: 48px; }
+
+      .a4-sheet {
+        grid-template-columns: 1fr !important;
+        gap: 12px;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .form-row-secondary {
+        grid-template-columns: 1fr;
+      }
+      .card-title {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+      }
+    }
+
+    /* Badges */
+    .badge-status {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 9999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-acknowledged { background: #e0f2fe; color: #0369a1; }
+    .badge-settled { background: #dcfce7; color: #15803d; }
+    .badge-count {
+      background: var(--warning);
+      color: white;
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 12px;
+      font-weight: 700;
+    }
+    .code-badge {
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+
+    /* Separated Dealer Sections Layout */
+    .dealer-section-card {
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      background: white;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+      overflow: hidden;
+    }
+    .dealer-section-header {
+      background: #f1f5f9;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #cbd5e1;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .dealer-section-header h4 { font-size: 1rem; color: #1e293b; display: flex; align-items: center; gap: 0.5rem; }
+
+    /* Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(15, 23, 42, 0.6);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal.active { display: flex; }
+    .modal-content {
+      background: white;
+      border-radius: var(--radius);
+      max-width: 520px;
+      width: 92%;
+      padding: 1.5rem;
+      box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1);
+    }
+
+    /* Print CSS & Preview Styling (Standard A4 Dual-Slip Left & Right Format) */
+    #print-area { display: none; }
+
+    /* Screen preview styling for Dual-Slip Sheet */
+    .a4-sheet {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      background: white;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      box-sizing: border-box;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+    }
+
+        .half-sheet-bill-blank {
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: #fafcff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      min-height: 480px;
+      color: #94a3b8;
+    }
+
+    .half-sheet-bill {
+      border: 1.5px solid #000000;
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+      min-height: 480px;
+      color: #000000;
+    }
+
+    @page {
+      size: A4 landscape;
+      margin: 4mm 5mm;
+    }
+
+    @media print {
+      /* Completely remove all web application interface elements from layout flow */
+      body > *:not(#print-area) {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+        overflow: hidden !important;
+      }
+
+      header, nav, main, .modal, .autocomplete-list, #daily-batch-banner, footer, .btn, .card-title, .tabs {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+        overflow: hidden !important;
+      }
+
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: white !important;
+        width: 100% !important;
+        height: auto !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      #print-area {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      .a4-sheet {
+        width: 287mm !important;
+        max-width: 287mm !important;
+        height: 198mm !important;
+        max-height: 198mm !important;
+        display: grid !important;
+        grid-template-columns: 141mm 141mm !important; /* Strict Left & Right Side-by-Side */
+        gap: 5mm !important;
+        box-sizing: border-box !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        overflow: hidden !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+
+      .a4-sheet:last-child {
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+      }
+
+            .half-sheet-bill-blank {
+        width: 141mm !important;
+        max-width: 141mm !important;
+        height: 198mm !important;
+        max-height: 198mm !important;
+        box-sizing: border-box !important;
+        border: none !important;
+        background: transparent !important;
+        visibility: hidden !important;
+      }
+
+      .half-sheet-bill {
+        width: 141mm !important;
+        max-width: 141mm !important;
+        height: 198mm !important;
+        max-height: 198mm !important;
+        box-sizing: border-box !important;
+        border: 1.5px solid #000000 !important;
+        border-radius: 6px !important;
+        padding: 2.5mm 3.5mm !important;
+        background: white !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        overflow: hidden !important;
+        min-height: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Clean Professional Web App Header (Rubber-stamp header reserved for printable bill) -->
+  <header>
+    <div class="header-main">
+      <div class="brand-title">
+        🌸 NMS FLOWERS <span class="badge">WHOLESALE MANDI BILLING</span>
+      </div>
+      <div class="header-info">
+        <div style="font-weight: 600;">Arulimigu Kalikamba Kamateshwarar Flower Market, Hosur</div>
+        <div style="font-size: 0.74rem; color: #94a3b8;">Suppliers &amp; Commission Agent | Cell: +91 99442 71913, +91 70101 02623</div>
+        <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 4px; font-size: 0.72rem;">
+          <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
+            💾 DB Stored (WAL Mode)
+          </span>
+          <span style="background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
+            ⚡ Local Cache Active (0ms)
+          </span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="tabs">
+    <button class="active" onclick="switchTab('tab-daily')">⚡ Daily Dealer Sales Record</button>
+    <button onclick="switchTab('tab-sections')">👥 Separated Dealer Bills</button>
+    <button onclick="switchTab('tab-registers')">📖 Dealer Ledger & History</button>
+    <button onclick="switchTab('tab-print')">🖨️ Dealer Print Center (A4 Dual-Slip)</button>
+    <button onclick="switchTab('tab-approvals')">🛡️ Owner Approval Queue <span id="badge-approval-count" class="badge-count" style="display:none;">0</span></button>
+    <button onclick="switchTab('tab-archive')">📦 15-Day Cycle CSV Archive</button>
+  </nav>
+
+  <main class="container">
+
+    <!-- TAB 1: DAILY DEALER SALES RECORD -->
+    <section id="tab-daily" class="tab-content active">
+
+      <!-- BATCH STATUS BANNER -->
+      <div id="daily-batch-banner" class="batch-banner batch-draft">
+        <div style="display: flex; align-items: center; gap: 0.75rem;">
+          <span style="font-size: 1.1rem;">📅</span>
+          <div>
+            <strong>Daily Mandi Batch for <span id="banner-date-display">Today</span>:</strong>
+            <span id="banner-status-badge" style="font-weight: 700; text-transform: uppercase;">DRAFT (In-Progress)</span>
+            <div id="banner-auth-info" style="font-size: 0.78rem; color: #475569; margin-top: 2px;"></div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <button type="button" id="btn-save-batch" class="btn btn-sm btn-primary" onclick="saveDayRecord()">
+            💾 Save & Finalize Day's Record
+          </button>
+          <button type="button" id="btn-auth-batch" class="btn btn-sm btn-success" onclick="authenticateDayRecord()" style="display: none;">
+            🛡️ Owner Authenticate & Lock
+          </button>
+        </div>
+      </div>
+
+      <!-- ACTIVE DEALER LOCK BANNER -->
+      <div id="dealer-lock-bar" class="dealer-lock-banner" style="display: none;">
+        <div class="dealer-lock-info">
+          <span>🔒 Active Dealer:</span>
+          <span class="sl-badge" id="lock-sl-no">Active Bill</span>
+          <span id="lock-dealer-name" style="font-size: 1.05rem; color: var(--primary-dark);">Lalit Hosur</span>
+          <span style="font-size: 0.8rem; font-weight: normal; color: var(--muted);" id="lock-variety-count">(1 variety entered)</span>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline" onclick="finishCurrentDealer()" title="Finish varieties for this dealer and advance to next dealer">
+          ➕ Finish This Dealer / Next Dealer (Alt+N)
+        </button>
+      </div>
+
+      <!-- ENTRY FORM -->
+      <div class="card">
+        <div class="card-title">
+          <span>⚡ Record Dealer Flower Sale</span>
+          <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <div class="form-group" style="flex-direction: row; align-items: center; gap: 0.5rem;">
+              <label for="tx-date" style="white-space: nowrap; font-size: 0.85rem;">Date:</label>
+              <input type="date" id="tx-date" onchange="onDateChanged()" style="padding: 0.35rem 0.65rem; font-size: 0.9rem;" required>
+              <button type="button" class="btn btn-sm btn-outline" onclick="setToToday()">📅 Today</button>
+            </div>
+            <span style="font-size: 0.8rem; color: var(--muted); border-left: 1px solid var(--border); padding-left: 0.75rem;">
+              Daily Records: Lessed Qty Uploaded
+            </span>
+          </div>
+        </div>
+
+        <form id="daily-dealer-form" onsubmit="addDealerData(event)">
+          <div class="writing-bar-single-line">
+            <!-- 1. Serial No -->
+            <div class="form-group wb-serial">
+              <label for="serial-no"># Sl No</label>
+              <input type="number" id="serial-no" class="mono input-serial" placeholder="1" required>
+            </div>
+
+            <!-- 2. Dealer Name (Auto Uppercase) -->
+            <div class="form-group wb-dealer">
+              <label for="dealer-name-input">👤 Dealer Name</label>
+              <div class="autocomplete-wrapper">
+                <input type="text" id="dealer-name-input" class="dealer-uppercase" placeholder="DEALER NAME..." autocomplete="off" oninput="onDealerInputKey(event)" onkeydown="onDealerKeyDown(event)" onfocus="onDealerFocus(event)" onblur="onDealerBlur(event)" required>
+                <div id="dealer-autocomplete-box" class="autocomplete-list"></div>
+              </div>
+            </div>
+
+            <!-- 3. Particulars / Variety -->
+            <div class="form-group wb-variety">
+              <label for="flower-name-input">🌸 Variety / Particulars</label>
+              <div class="autocomplete-wrapper">
+                <input type="text" id="flower-name-input" placeholder="Flower variety..." autocomplete="off" oninput="onFlowerInputKey(event)" onkeydown="onFlowerKeyDown(event)" onfocus="onFlowerFocus(event)" onblur="onFlowerBlur(event)" required>
+                <input type="hidden" id="flower-id-hidden">
+                <input type="hidden" id="flower-code-hidden">
+                <div id="flower-autocomplete-box" class="autocomplete-list"></div>
+              </div>
+            </div>
+
+            <!-- 4. Quantity (kg) -->
+            <div class="form-group wb-qty">
+              <label for="qty-input">⚖️ Qty (kg)</label>
+              <input type="text" id="qty-input" class="mono font-bold" placeholder="50 or 32+35" oninput="updateLiveCalc()" required>
+            </div>
+
+            <!-- 5. Rate (₹) -->
+            <div class="form-group wb-rate">
+              <label for="rate-input">🏷️ Rate (₹)</label>
+              <input type="number" step="0.5" id="rate-input" class="mono font-bold" placeholder="120" oninput="updateLiveCalc()" required>
+            </div>
+
+            <!-- 6. Amount (₹) live badge -->
+            <div class="form-group wb-amount">
+              <label style="color: #047857;">💰 Amount (₹)</label>
+              <div class="live-single-amount-badge">
+                <span class="mono" id="calc-total">₹0.00</span>
+              </div>
+              <span id="calc-orig" style="display: none;">0.0 kg</span>
+              <span id="calc-rate" style="display: none;">₹0.00</span>
+            </div>
+
+            <!-- 7. Add to Bill button -->
+            <div class="wb-add-btn">
+              <button type="submit" id="btn-add-dealer" class="btn btn-primary" style="height: 44px; padding: 0 1.25rem; font-weight: 700; white-space: nowrap;">
+                ➕ Add to Bill
+              </button>
+            </div>
+
+            <!-- 8. Next Dealer button -->
+            <div class="wb-new-btn">
+              <button type="button" class="btn btn-outline btn-next-dealer" onclick="finishCurrentDealer()" title="Finish current dealer and advance to next dealer bill (Alt+N)" style="height: 44px; padding: 0 1rem; white-space: nowrap;">
+                ➕ Next Dealer <span class="kbd-badge">Alt+N</span>
+              </button>
+            </div>
+          </div>
+
+          <div style="font-size: 0.78rem; color: #64748b; margin-top: 0.5rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+            <span>💡 <strong>Quick Entry:</strong> Fill fields and press <kbd style="background:#e2e8f0; padding:1px 4px; border-radius:3px;">↵ Enter</kbd> to add line. Click <kbd style="background:#e2e8f0; padding:1px 4px; border-radius:3px;">Alt+N</kbd> or <strong>Next Dealer</strong> to start a new dealer bill.</span>
+            <span style="color: #047857; font-weight: 600;">✨ Dealer names auto-uppercase &amp; save automatically</span>
+          </div>
+        </form>
+      </div>
+
+      <!-- BOTTOM REAL-TIME ADDED DEALER RECORDS TABLE -->
+      <div class="card" id="bottom-records-card">
+        <div class="card-title">
+          <div style="display: flex; align-items: center; gap: 0.75rem;">
+            <span>📋 Daily Records for <span id="table-date-label" style="color: var(--primary-dark);">Today</span></span>
+            <span id="badge-daily-count" class="badge-count" style="font-size: 0.8rem; padding: 3px 8px;">0 Entries</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <button class="btn btn-sm btn-outline" onclick="switchTab('tab-sections')">👥 View Separated Dealer Bills</button>
+            <button class="btn btn-sm btn-outline" onclick="loadDailyRecords()">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <div style="font-size: 0.82rem; color: var(--primary-dark); background: var(--primary-light); padding: 0.5rem 0.85rem; border-radius: 6px; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+            <span>💡 <strong>Tip:</strong> Click on any row in the table below to directly <strong>Edit details</strong> or <strong>Reassign to another dealer</strong>.</span>
+            <span style="font-size: 0.78rem; color: #475569;">Serial numbers increment sequentially across entries.</span>
+          </div>
+          <table id="daily-records-table">
+            <thead>
+              <tr>
+                <th style="width: 80px; text-align: center;">Serial No</th>
+                <th style="width: 85px;">Bill #</th>
+                <th>Dealer Name</th>
+                <th>Particulars (Variety)</th>
+                <th style="text-align: right; width: 110px;">Qty (kg)</th>
+                <th style="text-align: right; width: 100px;">Rate (₹)</th>
+                <th style="text-align: right; width: 130px;">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="daily-records-body">
+              <tr>
+                <td colspan="7" style="text-align: center; color: var(--muted); padding: 2rem;">
+                  No dealer records added for this date yet. Enter dealer data above and click <strong>➕ Add to Bill</strong>.
+                </td>
+              </tr>
+            </tbody>
+            <tfoot id="daily-records-foot" style="display: none;">
+              <tr>
+                <td colspan="4" style="text-align: right;">Daily Totals (<span id="foot-count">0</span> Lines):</td>
+                <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 1rem;" id="foot-gross">0.0 kg</td>
+                <td></td>
+                <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1.1rem;" id="foot-amount">₹0.00</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- TAB 2: SEPARATED DEALER SECTIONS -->
+    <section id="tab-sections" class="tab-content">
+      <div class="card">
+        <div class="card-title">
+          <span>👥 Separated Dealer Bills & Variety Breakdown</span>
+          <div style="display: flex; gap: 0.75rem; align-items: center;">
+            <button class="btn btn-sm btn-outline" onclick="loadDealerSections()">🔄 Refresh Sections</button>
+            <button class="btn btn-sm btn-success" onclick="printAllFromSections()">🖨️ Print All Dealer Slips</button>
+          </div>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+          Once daily records are saved, each dealer's purchases are separated into individual sections below. While printing, varieties are identified by their official single/specific letter code.
+        </p>
+
+        <div id="dealer-sections-container">
+          <!-- Dynamically populated per dealer -->
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: DEALER LEDGER & HISTORY -->
+    <section id="tab-registers" class="tab-content">
+      <div class="card">
+        <div class="card-title">
+          <span>📖 Dealer Ledger & Historical Archive</span>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <select id="filter-ledger-dealer" onchange="loadLedgerData()" style="padding: 0.35rem 0.65rem; font-size: 0.85rem;">
+              <option value="">All Dealers</option>
+            </select>
+            <button class="btn btn-sm btn-outline" onclick="loadLedgerData()">🔄 Refresh</button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Sl No</th>
+                <th>Bill #</th>
+                <th>Dealer Name</th>
+                <th>Variety</th>
+                <th>Code</th>
+                <th style="text-align: right;">Gross</th>
+                <th style="text-align: right;">Less</th>
+                <th style="text-align: right;">Net Qty</th>
+                <th style="text-align: right;">Rate</th>
+                <th style="text-align: right;">Total Amount</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DEALER PRINT CENTER (A4 DUAL-SLIP LEFT & RIGHT) -->
+    <section id="tab-print" class="tab-content">
+      <div class="card">
+        <div class="card-title">
+          <span>🖨️ Dealer Print Center (A4 Dual-Slip Left &amp; Right)</span>
+          <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+            <button class="btn btn-outline btn-sm" onclick="downloadCurrentCycleCSV()">📥 Download Month CSV</button>
+            <button class="btn btn-success btn-sm" onclick="printActiveCycleBills()" style="font-weight: 700; padding: 0.45rem 1.15rem;">
+              🖨️ Print Active Cycle Bills (2 in One Paper, A-Z)
+            </button>
+          </div>
+        </div>
+
+        <!-- 1. PRIMARY STRUCTURAL BOX: EXACT CURRENT CYCLE (Front & Center) -->
+        <div id="current-cycle-banner-box" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); padding: 1.15rem 1.35rem; border-radius: 8px; border: 1.5px solid #cbd5e1; margin-bottom: 1rem;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+            <div>
+              <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.35rem;">
+                <span id="cycle-mode-pill" style="background: #ecfdf5; color: #047857; border: 1.5px solid #86efac; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 0.76rem; letter-spacing: 0.5px; text-transform: uppercase;">
+                  🟢 Current Active Cycle
+                </span>
+                <span id="historical-return-btn-wrapper" style="display: none;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="restoreCurrentCycleView()" style="font-size: 0.78rem; padding: 2px 8px; height: 26px;">
+                    ↩️ Back to Current Cycle
+                  </button>
+                </span>
+              </div>
+              <h3 id="print-cycle-info-text" class="mono font-bold" style="margin: 0; color: #0f172a; font-size: 1.25rem;">
+                Loading Current Cycle...
+              </h3>
+              <div id="cycle-summary-stats" style="font-size: 0.85rem; color: #475569; margin-top: 0.4rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                <span>Total: <strong id="stat-total-dealers">0</strong> Dealers (A–Z Format)</span>
+                <span>•</span>
+                <span>Untaken / Pending: <strong id="stat-untaken-dealers" style="color: #047857; font-weight: 700;">0</strong> Bills</span>
+                <span>•</span>
+                <span>Already Taken: <strong id="stat-taken-dealers" style="color: #64748b;">0</strong> Bills</span>
+              </div>
+            </div>
+
+            <!-- Current Cycle Action Controls -->
+            <div style="display: flex; flex-direction: column; gap: 0.65rem; min-width: 280px;">
+              <div class="form-group" style="margin: 0;">
+                <label style="font-size: 0.78rem; font-weight: 700; color: #334155;">Dealer Selection (A–Z Sequential Pairing)</label>
+                <select id="print-dealer-id" onchange="onPrintFilterChanged()" style="background: white; height: 40px;">
+                  <option value="ALL">✨ ALL DEALERS (A–Z Aligned, 2 per paper)</option>
+                </select>
+              </div>
+
+              <!-- No Repeated Bills Toggle: Untaken vs All -->
+              <div style="display: flex; align-items: center; justify-content: space-between; background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border); font-size: 0.8rem;">
+                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: #0f172a;" title="Prevents repeating bills once printed/taken">
+                  <input type="checkbox" id="toggle-untaken-only" checked onchange="onToggleUntakenMode(event)">
+                  <span>🚫 No Repeated Bills (Untaken Only)</span>
+                </label>
+                <button type="button" onclick="resetCurrentCycleTaken()" title="Reset taken status to re-enable printing all bills" style="background: none; border: none; color: #64748b; font-size: 0.72rem; cursor: pointer; text-decoration: underline;">
+                  Reset Taken
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. COLLAPSIBLE ADDITIONAL OPTIONS / MENU TO GET OLDER DATA -->
+        <details id="older-cycles-accordion" style="background: white; border: 1.5px solid var(--border); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.25rem;">
+          <summary style="font-weight: 700; color: #334155; cursor: pointer; display: flex; align-items: center; justify-content: space-between; user-select: none;">
+            <span>📁 Additional Options: View Past Billing Cycles &amp; Older Data</span>
+            <span style="font-size: 0.78rem; color: #64748b; font-weight: 500;">▼ Click to expand past months</span>
+          </summary>
+          <div style="margin-top: 1rem; padding-top: 0.85rem; border-top: 1px dashed var(--border); display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; align-items: end;">
+            <div class="form-group">
+              <label style="font-weight: 700;">Select Past Month</label>
+              <input type="month" id="historical-cycle-month" value="2026-10" style="background: white;">
+            </div>
+            <div class="form-group">
+              <label style="font-weight: 700;">Past 15-Day Cycle</label>
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <label style="display: flex; align-items: center; gap: 4px; font-size: 0.82rem; cursor: pointer; background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                  <input type="radio" name="historical-cycle-half" value="H1" checked>
+                  <span>1st Half (1st–15th)</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 4px; font-size: 0.82rem; cursor: pointer; background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                  <input type="radio" name="historical-cycle-half" value="H2">
+                  <span>2nd Half (16th–End)</span>
+                </label>
+                <label style="display: flex; align-items: center; gap: 4px; font-size: 0.82rem; cursor: pointer; background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border);">
+                  <input type="radio" name="historical-cycle-half" value="FULL">
+                  <span>Full Month</span>
+                </label>
+              </div>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+              <button type="button" class="btn btn-outline" onclick="loadHistoricalCycle()" style="flex: 1;">
+                📜 Load Older Cycle Data
+              </button>
+              <button type="button" class="btn btn-outline" onclick="downloadHistoricalCSV()" title="Download CSV for selected past month">
+                📥 Past CSV
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <div id="dealer-preview-container">
+          <div style="padding: 1.25rem; background: #f1f5f9; border-radius: 8px; border: 1px dashed #94a3b8;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+              <h4 style="margin: 0; color: #1e293b;">A4 Sheet Layout Preview (Left &amp; Right Side-by-Side Format):</h4>
+              <button class="btn btn-sm btn-success" onclick="printAllDealersCycle()">🖨️ Print Now (A4 Landscape)</button>
+            </div>
+            <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 1rem;">
+              Two dealer bills fit side-by-side on an A4 sheet. Line items start sequentially from <strong>Serial No: 1</strong> for every dealer bill.
+            </p>
+            <div class="print-preview-scroll-wrapper">
+              <div id="preview-bill-render"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: OWNER APPROVAL QUEUE -->
+    <section id="tab-approvals" class="tab-content">
+      <div class="card">
+        <div class="card-title">
+          <span>🛡️ Owner Approval Queue (Authorized Changes)</span>
+          <button class="btn btn-sm btn-outline" onclick="loadApprovalQueue()">🔄 Refresh Queue</button>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+          Committed ledger entries cannot be edited directly by operators. Change requests require Owner approval.
+        </p>
+
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Bill #</th>
+                <th>Dealer Name</th>
+                <th>Flower</th>
+                <th>Field</th>
+                <th>Original Value</th>
+                <th>Proposed Value</th>
+                <th>Operator Reason</th>
+                <th>Requester</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody id="approvals-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: 15-DAY CYCLE & MONTHLY CSV ARCHIVE & RETENTION -->
+    <section id="tab-archive" class="tab-content">
+
+      <!-- 1. MONTHLY BILL CSV DOWNLOAD CARD -->
+      <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--primary);">
+        <div class="card-title">
+          <span>📥 Download Entire Month Bill (CSV)</span>
+          <span style="font-size: 0.82rem; color: var(--muted);">Complete Monthly Records for Client Ledger</span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+          Export the entire bill of any selected month containing all dealer transactions, quantities, rates, and amounts.
+        </p>
+        <div style="background: #f8fafc; padding: 1.1rem; border-radius: 8px; border: 1px solid var(--border); display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
+          <div class="form-group" style="min-width: 180px;">
+            <label style="font-weight: 700;">Select Month</label>
+            <input type="month" id="monthly-bill-csv-month" value="2026-10" onchange="loadMonthlyBillSummary()" style="background: white;">
+          </div>
+          <div id="monthly-bill-summary-box" style="flex: 1; min-width: 260px; font-size: 0.85rem; background: white; padding: 0.65rem 1rem; border-radius: 6px; border: 1px solid #cbd5e1;">
+            Loading monthly summary...
+          </div>
+          <div>
+            <button type="button" class="btn btn-primary" onclick="downloadSelectedMonthCSV()" style="font-weight: 700; padding: 0.55rem 1.25rem;">
+              📥 Download Monthly CSV
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. PERMANENT MULTI-YEAR LIFETIME STORAGE CARD -->
+      <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid #10b981;">
+        <div class="card-title">
+          <span>🛡️ Permanent Multi-Year Storage &amp; Zero-Deletion Guarantee</span>
+          <span class="mono" style="font-size: 0.8rem; background: #d1fae5; color: #065f46; padding: 2px 8px; border-radius: 4px; font-weight: 700;">
+            100% Lifetime Storage • Zero Deletion
+          </span>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+          Every single transaction across <strong>all past and current years is permanently stored</strong> in the relational SQL database without any data deletion. A full decade of wholesale records takes only ~90 MB.
+        </p>
+        <div id="retention-status-card" style="padding: 1.1rem; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc;">
+          Checking multi-year database metrics...
+        </div>
+      </div>
+
+      <!-- 3. IMMUTABLE 15-DAY CYCLE SNAPSHOTS -->
+      <div class="card">
+        <div class="card-title">
+          <span>📦 15-Day Billing Cycle CSV Archive</span>
+          <span style="font-size: 0.85rem; color: var(--muted);">SHA-256 Verified Immutable Snapshots</span>
+        </div>
+
+        <!-- Export Action Form -->
+        <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 1.5rem;">
+          <h4 style="font-size: 0.9rem; margin-bottom: 0.75rem;">Generate Billing Cycle Snapshot (Master &amp; Dealer CSVs)</h4>
+          <div style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+            <div class="form-group">
+              <label>Cycle Date</label>
+              <input type="date" id="export-cycle-date">
+            </div>
+            <button class="btn btn-primary" onclick="triggerCycleExport()">📦 Generate Cycle Snapshots</button>
+          </div>
+        </div>
+
+        <!-- List of Archived Snapshots -->
+        <h4 style="font-size: 0.95rem; margin-bottom: 0.5rem;">Archived Cycle Snapshots</h4>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Cycle ID</th>
+                <th>Type</th>
+                <th>Ver</th>
+                <th>File Name</th>
+                <th>Rows</th>
+                <th>Total (₹)</th>
+                <th>SHA-256 Checksum</th>
+                <th>Created At</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="archive-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- REASSIGN DEALER MODAL (Owner only if another dealer took flower) -->
+  <div class="modal" id="modal-reassign-dealer">
+    <div class="modal-content">
+      <h3 style="margin-bottom: 1rem; color: var(--primary-dark);">🔄 Owner Dealer Reassignment</h3>
+      <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+        Reassign this flower lot to a different dealer if another buyer took the flowers.
+      </p>
+      <form onsubmit="submitDealerReassign(event)">
+        <input type="hidden" id="reassign-tx-id">
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Target Entry</label>
+          <input type="text" id="reassign-tx-label" readonly style="background: #f1f5f9;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Select New Dealer</label>
+          <select id="reassign-new-dealer-select" required></select>
+        </div>
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label>Reason for Reassignment</label>
+          <input type="text" id="reassign-reason" placeholder="e.g. Flower lot handed over to Vinod Marya" required>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="button" class="btn btn-outline" onclick="closeReassignModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Confirm Reassignment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CHANGE REQUEST MODAL -->
+  <div class="modal" id="modal-change-request">
+    <div class="modal-content">
+      <h3 style="margin-bottom: 1rem;">Submit Billing Change Request</h3>
+      <form onsubmit="submitChangeRequestForm(event)">
+        <input type="hidden" id="cr-tx-id">
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Target Bill</label>
+          <input type="text" id="cr-tx-label" readonly style="background: #f1f5f9;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Field to Change</label>
+          <select id="cr-field-name" onchange="updateOldValDisplay()">
+            <option value="rate_per_unit">Rate per kg (₹)</option>
+            <option value="original_quantity">Original Quantity (kg)</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Current Value</label>
+          <input type="text" id="cr-old-val" readonly style="background: #f1f5f9;">
+        </div>
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+          <label>Proposed New Value</label>
+          <input type="text" id="cr-new-val" class="mono" required placeholder="e.g. 130 or 55">
+        </div>
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label>Reason for Modification</label>
+          <textarea id="cr-reason" rows="2" required placeholder="e.g. Mandi spot auction rate negotiated with dealer"></textarea>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="button" class="btn btn-outline" onclick="closeChangeModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Submit to Owner</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ROW EDIT / REASSIGN MODAL (Click any row to edit or reassign) -->
+  <div class="modal" id="modal-row-edit">
+    <div class="modal-content" style="max-width: 540px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="color: var(--primary-dark); font-size: 1.15rem; display: flex; align-items: center; gap: 0.5rem; margin: 0;">
+          <span>✏️</span> Edit Entry / Reassign Dealer
+        </h3>
+        <span class="mono" id="edit-modal-bill-badge" style="background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 0.82rem;">Bill #</span>
+      </div>
+
+      <form onsubmit="submitRowEdit(event)">
+        <input type="hidden" id="edit-modal-tx-id">
+
+        <div class="form-grid" style="grid-template-columns: 1fr 2fr; margin-bottom: 0.85rem;">
+          <div class="form-group">
+            <label for="edit-modal-serial-no">Serial No</label>
+            <input type="number" id="edit-modal-serial-no" class="mono" required style="font-weight: 700;">
+          </div>
+          <div class="form-group">
+            <label for="edit-modal-dealer-name">Dealer Name (Reassign if changed)</label>
+            <div class="autocomplete-wrapper">
+              <input type="text" id="edit-modal-dealer-name" class="dealer-uppercase" placeholder="DEALER NAME..." required autocomplete="off" oninput="onEditModalDealerInput(event)" onkeydown="onEditModalDealerKeyDown(event)">
+              <div id="edit-modal-dealer-autocomplete-box" class="autocomplete-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0.85rem;">
+          <label for="edit-modal-flower-select">Particulars (Variety & Print Code)</label>
+          <select id="edit-modal-flower-select" onchange="onEditModalFlowerChanged()" required></select>
+        </div>
+
+        <div class="form-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 0.85rem;">
+          <div class="form-group">
+            <label for="edit-modal-qty">Quantity (kg / Bags)</label>
+            <input type="text" id="edit-modal-qty" class="mono" required oninput="updateEditModalCalc()">
+          </div>
+          <div class="form-group">
+            <label for="edit-modal-rate">Rate (₹/kg)</label>
+            <input type="number" step="0.5" id="edit-modal-rate" class="mono" required oninput="updateEditModalCalc()">
+          </div>
+        </div>
+
+        <!-- Dynamic Calculation inside Modal -->
+        <div class="calc-preview" style="margin: 0.75rem 0 1.25rem; padding: 0.65rem 1rem;">
+          <div class="calc-item">
+            <span class="label">Qty (kg)</span>
+            <span class="val" id="edit-modal-calc-gross" style="font-size: 1rem;">0.0 kg</span>
+          </div>
+          <div class="calc-item">
+            <span class="label">Rate Applied</span>
+            <span class="val" id="edit-modal-calc-rate" style="font-size: 1rem;">₹0.00</span>
+          </div>
+          <div class="calc-item grand-total">
+            <span class="label">Total Amount</span>
+            <span class="val" id="edit-modal-calc-amount" style="font-size: 1.2rem;">₹0.00</span>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 1rem;">
+          <button type="button" class="btn btn-outline" style="color: var(--danger); border-color: #fca5a5;" onclick="deleteFromEditModal()">
+            🗑️ Delete Entry
+          </button>
+          <div style="display: flex; gap: 0.75rem;">
+            <button type="button" class="btn btn-outline" onclick="closeRowEditModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">💾 Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PRINT ONLY TEMPLATE (Standard A4 2-Dealer Split with Print Code Letters) -->
+  <div id="print-area">
+    <div id="print-sheet-content"></div>
+  </div>
+
+  <script>
+    let dealerList = [];
+    let flowerList = [];
+    let activeTxCache = {};
+    let lastAddedTxId = null;
+
+    // Active dealer lock state: stays locked while adding multiple varieties
+    let activeDealerId = null;
+    let activeDealerName = null;
+    let activeDealerSerialNo = null;
+    let activeDealerVarietyCount = 0;
+
+    let currentBatchStatus = 'DRAFT';
+
+    // ==========================================
+    // 0. LOCAL STORAGE CACHING & INSTANT DATA SYNC
+    // ==========================================
+    const LOCAL_CACHE_KEYS = {
+      DEALERS: 'nms_cached_dealers_v1',
+      FLOWERS: 'nms_cached_flowers_v1',
+      DAILY_PREFIX: 'nms_cached_daily_',
+      DRAFT: 'nms_form_draft_v1'
+    };
+
+    function loadLocalMasterCache() {
+      try {
+        const cachedDealers = localStorage.getItem(LOCAL_CACHE_KEYS.DEALERS);
+        if (cachedDealers) {
+          const parsed = JSON.parse(cachedDealers);
+          dealerList = (parsed || []).map(d => ({
+            ...d,
+            dealer_name: (d.dealer_name || '').toUpperCase()
+          }));
+          populateDealerPrintDropdown();
+          populateFilterDealers();
+        }
+        const cachedFlowers = localStorage.getItem(LOCAL_CACHE_KEYS.FLOWERS);
+        if (cachedFlowers) {
+          flowerList = (JSON.parse(cachedFlowers) || []).map(f => {
+            const { suggested_rate, ...rest } = f;
+            return rest;
+          });
+        }
+      } catch (e) {
+        console.warn("Local storage master cache read error:", e);
+      }
+    }
+
+    function saveLocalMasterData() {
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEYS.DEALERS, JSON.stringify(dealerList));
+        localStorage.setItem(LOCAL_CACHE_KEYS.FLOWERS, JSON.stringify(flowerList));
+      } catch (e) {
+        console.warn("Local storage master cache write error:", e);
+      }
+    }
+
+    function saveLocalDailyCache(dateVal, data) {
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEYS.DAILY_PREFIX + dateVal, JSON.stringify(data));
+      } catch (e) {}
+    }
+
+    function getLocalDailyCache(dateVal) {
+      try {
+        const raw = localStorage.getItem(LOCAL_CACHE_KEYS.DAILY_PREFIX + dateVal);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadLocalMasterCache();
+      setToToday();
+      loadMasterData();
+      loadApprovalQueue();
+      loadArchiveList();
+      checkDataRetention();
+      loadMonthlyBillSummary();
+
+      // Keyboard shortcut Alt+N for next dealer
+      document.addEventListener('keydown', (e) => {
+        if (e.altKey && (e.key === 'n' || e.key === 'N')) {
+          e.preventDefault();
+          finishCurrentDealer();
+        }
+      });
+    });
+
+    function setToToday() {
+      // Automatic current date
+      const today = new Date().toLocaleDateString('en-CA');
+      document.getElementById('tx-date').value = today;
+      document.getElementById('export-cycle-date').value = today;
+      onDateChanged();
+    }
+
+    function onDateChanged() {
+      const d = document.getElementById('tx-date').value;
+      document.getElementById('table-date-label').textContent = d || 'Selected Date';
+      document.getElementById('banner-date-display').textContent = d || 'Selected Date';
+      finishCurrentDealer(); // reset dealer lock on date change
+      fetchNextSerialNo(d);
+      loadDailyRecords();
+    }
+
+    async function fetchNextSerialNo(dateStr) {
+      if (!dateStr) return;
+      try {
+        const res = await fetch(`/api/serial/next?date=${dateStr}`);
+        const data = await res.json();
+        const nextVal = data.next_serial_no || data.next_dealer_serial_no || 1;
+        document.getElementById('serial-no').value = nextVal;
+      } catch (e) {}
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('nav.tabs button').forEach(el => el.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      event.target.classList.add('active');
+
+      if (tabId === 'tab-daily') loadDailyRecords();
+      if (tabId === 'tab-sections') loadDealerSections();
+      if (tabId === 'tab-registers') loadLedgerData();
+      if (tabId === 'tab-print') loadCyclePrintPreview();
+      if (tabId === 'tab-approvals') loadApprovalQueue();
+      if (tabId === 'tab-archive') { loadArchiveList(); checkDataRetention(); loadMonthlyBillSummary(); }
+    }
+
+    async function loadMasterData() {
+      try {
+        const [dRes, fRes] = await Promise.all([
+          fetch('/api/dealers').then(r => r.json()),
+          fetch('/api/flowers').then(r => r.json())
+        ]);
+        dealerList = (dRes || []).map(d => ({
+          ...d,
+          dealer_name: (d.dealer_name || '').toUpperCase()
+        }));
+        flowerList = (fRes || []).map(f => {
+          const { suggested_rate, ...rest } = f;
+          return rest;
+        });
+
+        saveLocalMasterData();
+        populateDealerPrintDropdown();
+        populateFilterDealers();
+      } catch (e) {
+        console.error("Error loading master data:", e);
+      }
+    }
+
+    function populateFilterDealers() {
+      const filterSelect = document.getElementById('filter-ledger-dealer');
+      const reassignSelect = document.getElementById('reassign-new-dealer-select');
+      if (filterSelect) {
+        filterSelect.innerHTML = '<option value="">All Dealers</option>';
+        dealerList.forEach(d => {
+          const dName = (d.dealer_name || '').toUpperCase();
+          filterSelect.appendChild(new Option(dName, d.dealer_id));
+        });
+      }
+      if (reassignSelect) {
+        reassignSelect.innerHTML = '<option value="">-- Choose Dealer --</option>';
+        dealerList.forEach(d => {
+          const dName = (d.dealer_name || '').toUpperCase();
+          reassignSelect.appendChild(new Option(`${dName} (${d.location || 'Hosur'})`, d.dealer_id));
+        });
+      }
+    }
+
+    // ==========================================
+    // 0.5 DEDICATED AUTO-STORE API HELPERS
+    // ==========================================
+    async function ensureDealerSaved(name) {
+      const clean = (name || '').trim().toUpperCase();
+      if (!clean) return null;
+      let existing = dealerList.find(d => (d.dealer_name || '').toUpperCase() === clean);
+      if (existing && existing.dealer_id && !existing.dealer_id.startsWith('did_')) {
+        return existing;
+      }
+      try {
+        const res = await fetch('/api/dealers', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ dealer_name: clean, location: 'Hosur' })
+        });
+        const d = await res.json();
+        if (d.dealer) {
+          const idx = dealerList.findIndex(x => (x.dealer_name || '').toUpperCase() === clean);
+          if (idx >= 0) {
+            dealerList[idx] = d.dealer;
+          } else {
+            dealerList.push(d.dealer);
+          }
+          dealerList.sort((a, b) => (a.dealer_name || '').localeCompare(b.dealer_name || ''));
+          saveLocalMasterData();
+          populateFilterDealers();
+          populateDealerPrintDropdown();
+          return d.dealer;
+        }
+      } catch (err) {
+        console.warn("Auto-store dealer error:", err);
+      }
+      return existing || { dealer_id: 'did_' + Date.now(), dealer_name: clean, location: 'Hosur' };
+    }
+
+    async function ensureFlowerSaved(name, pCode) {
+      const clean = (name || '').trim();
+      if (!clean) return null;
+      let existing = flowerList.find(f => f.flower_name.toLowerCase() === clean.toLowerCase());
+      if (existing && existing.flower_id && !existing.flower_id.startsWith('fid_')) {
+        return existing;
+      }
+      try {
+        const res = await fetch('/api/flowers', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ flower_name: clean, print_code: pCode || null, unit: 'kg' })
+        });
+        const d = await res.json();
+        if (d.flower) {
+          const idx = flowerList.findIndex(f => f.flower_name.toLowerCase() === clean.toLowerCase());
+          if (idx >= 0) {
+            flowerList[idx] = d.flower;
+          } else {
+            flowerList.push(d.flower);
+          }
+          flowerList.sort((a, b) => (a.flower_name || '').localeCompare(b.flower_name || ''));
+          saveLocalMasterData();
+          return d.flower;
+        }
+      } catch (err) {
+        console.warn("Auto-store flower error:", err);
+      }
+      return existing || { flower_id: 'fid_' + Date.now(), flower_name: clean, print_code: pCode || clean[0].toUpperCase() };
+    }
+
+    // ==========================================
+    // 1. DEALER SEARCH WITH DROPDOWN (AUTO-SAVE)
+    // ==========================================
+    function onDealerFocus(e) {
+      if (e.target.value) {
+        e.target.value = e.target.value.toUpperCase();
+      }
+      showDealerDropdown(e.target.value.trim().toUpperCase());
+    }
+
+    function onDealerInputKey(e) {
+      const start = e.target.selectionStart;
+      const end = e.target.selectionEnd;
+      e.target.value = e.target.value.toUpperCase();
+      if (start !== null && end !== null) {
+        e.target.setSelectionRange(start, end);
+      }
+      showDealerDropdown(e.target.value.trim().toUpperCase());
+    }
+
+    async function onDealerBlur(e) {
+      setTimeout(async () => {
+        const val = (e.target.value || '').trim().toUpperCase();
+        if (val) {
+          e.target.value = val;
+          await ensureDealerSaved(val);
+        }
+      }, 250);
+    }
+
+    function showDealerDropdown(query) {
+      const box = document.getElementById('dealer-autocomplete-box');
+      const q = (query || '').trim().toUpperCase();
+      let matches = [];
+      if (!q) {
+        matches = dealerList.slice(0, 8);
+      } else {
+        matches = dealerList.filter(d =>
+          (d.dealer_name || '').toUpperCase().startsWith(q) ||
+          (d.dealer_name || '').toUpperCase().includes(q)
+        ).slice(0, 8);
+      }
+
+      const exactMatch = q ? dealerList.some(d => (d.dealer_name || '').toUpperCase() === q) : false;
+
+      if (matches.length === 0 && !q) {
+        box.style.display = 'none';
+        return;
+      }
+
+      box.innerHTML = '';
+      matches.forEach((d, idx) => {
+        const item = document.createElement('div');
+        item.className = 'autocomplete-item' + (idx === 0 ? ' active' : '');
+        const dName = (d.dealer_name || '').toUpperCase();
+        item.innerHTML = `
+          <span><strong style="text-transform: uppercase;">${dName}</strong></span>
+          <span style="font-size:0.75rem; color:#64748b;">${d.location || 'Hosur'}</span>
+        `;
+        const selectHandler = (ev) => {
+          if (ev) ev.preventDefault();
+          selectAutocompleteDealer(d);
+        };
+        item.onmousedown = selectHandler;
+        item.onclick = selectHandler;
+        box.appendChild(item);
+      });
+
+      if (q && !exactMatch) {
+        const addNewItem = document.createElement('div');
+        addNewItem.className = 'autocomplete-item' + (matches.length === 0 ? ' active' : '');
+        addNewItem.style.background = '#f0fdf4';
+        addNewItem.style.borderTop = matches.length > 0 ? '1px dashed #cbd5e1' : 'none';
+        addNewItem.innerHTML = `
+          <span style="color:#166534; font-weight:700;">➕ Save New Dealer: <strong>${q}</strong></span>
+          <span style="font-size:0.75rem; color:#15803d; font-weight:600;">(Auto-stores to DB)</span>
+        `;
+        const addHandler = async (ev) => {
+          if (ev) ev.preventDefault();
+          const saved = await ensureDealerSaved(q);
+          selectAutocompleteDealer(saved || { dealer_name: q, location: 'Hosur' });
+        };
+        addNewItem.onmousedown = addHandler;
+        addNewItem.onclick = addHandler;
+        box.appendChild(addNewItem);
+      }
+
+      box.style.display = 'block';
+    }
+
+    async function selectAutocompleteDealer(dealer) {
+      const dName = (dealer.dealer_name || '').toUpperCase();
+      document.getElementById('dealer-name-input').value = dName;
+      document.getElementById('dealer-autocomplete-box').style.display = 'none';
+      if (!dealer.dealer_id || dealer.dealer_id.startsWith('did_')) {
+        ensureDealerSaved(dName);
+      }
+      document.getElementById('flower-name-input').focus();
+    }
+
+    function onDealerKeyDown(e) {
+      const box = document.getElementById('dealer-autocomplete-box');
+      if (box.style.display !== 'block') return;
+
+      const items = box.querySelectorAll('.autocomplete-item');
+      let currentIdx = -1;
+      items.forEach((it, idx) => { if (it.classList.contains('active')) currentIdx = idx; });
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (currentIdx < items.length - 1) {
+          items.forEach(it => it.classList.remove('active'));
+          items[currentIdx + 1].classList.add('active');
+          items[currentIdx + 1].scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentIdx > 0) {
+          items.forEach(it => it.classList.remove('active'));
+          items[currentIdx - 1].classList.add('active');
+          items[currentIdx - 1].scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        if (currentIdx >= 0) {
+          e.preventDefault();
+          items[currentIdx].click();
+        }
+      } else if (e.key === 'Escape') {
+        box.style.display = 'none';
+      }
+    }
+
+    // ==========================================
+    // 2. VARIETY SEARCH WITH DROPDOWN (AUTO-SAVE)
+    // ==========================================
+    function onFlowerFocus(e) {
+      showFlowerDropdown(e.target.value.trim().toLowerCase());
+    }
+
+    function onFlowerInputKey(e) {
+      showFlowerDropdown(e.target.value.trim().toLowerCase());
+    }
+
+    async function onFlowerBlur(e) {
+      setTimeout(async () => {
+        const val = (e.target.value || '').trim();
+        if (val) {
+          const fl = await ensureFlowerSaved(val);
+          if (fl) {
+            if (fl.flower_id) document.getElementById('flower-id-hidden').value = fl.flower_id;
+            if (fl.print_code) document.getElementById('flower-code-hidden').value = fl.print_code;
+          }
+        }
+      }, 250);
+    }
+
+    function showFlowerDropdown(query) {
+      const box = document.getElementById('flower-autocomplete-box');
+      const qLower = (query || '').trim().toLowerCase();
+      let matches = [];
+      if (!qLower) {
+        matches = flowerList.slice(0, 8);
+      } else {
+        matches = flowerList.filter(f =>
+          f.flower_name.toLowerCase().startsWith(qLower) ||
+          f.flower_name.toLowerCase().includes(qLower) ||
+          (f.print_code && f.print_code.toLowerCase() === qLower)
+        ).slice(0, 8);
+      }
+
+      const exactMatch = qLower ? flowerList.some(f => f.flower_name.toLowerCase() === qLower) : false;
+
+      if (matches.length === 0 && !qLower) {
+        box.style.display = 'none';
+        return;
+      }
+
+      box.innerHTML = '';
+      matches.forEach((f, idx) => {
+        const pCode = f.print_code || f.flower_name[0].toUpperCase();
+        const item = document.createElement('div');
+        item.className = 'autocomplete-item' + (idx === 0 ? ' active' : '');
+        item.innerHTML = `
+          <span><strong>${f.flower_name}</strong> <span class="code-badge" style="font-size:0.75rem;">${pCode}</span></span>
+        `;
+        const selectHandler = (ev) => {
+          if (ev) ev.preventDefault();
+          selectAutocompleteFlower(f);
+        };
+        item.onmousedown = selectHandler;
+        item.onclick = selectHandler;
+        box.appendChild(item);
+      });
+
+      if (qLower && !exactMatch) {
+        const addNewItem = document.createElement('div');
+        addNewItem.className = 'autocomplete-item' + (matches.length === 0 ? ' active' : '');
+        addNewItem.style.background = '#fdf2f8';
+        addNewItem.style.borderTop = matches.length > 0 ? '1px dashed #cbd5e1' : 'none';
+        const displayCap = query.trim();
+        addNewItem.innerHTML = `
+          <span style="color:#9d174d; font-weight:700;">➕ Save New Variety: <strong>${displayCap}</strong></span>
+          <span style="font-size:0.75rem; color:#be185d; font-weight:600;">(Auto-stores to DB)</span>
+        `;
+        const addHandler = async (ev) => {
+          if (ev) ev.preventDefault();
+          const saved = await ensureFlowerSaved(displayCap);
+          selectAutocompleteFlower(saved || { flower_name: displayCap, print_code: displayCap[0].toUpperCase() });
+        };
+        addNewItem.onmousedown = addHandler;
+        addNewItem.onclick = addHandler;
+        box.appendChild(addNewItem);
+      }
+
+      box.style.display = 'block';
+    }
+
+    async function selectAutocompleteFlower(flower) {
+      document.getElementById('flower-name-input').value = flower.flower_name;
+      document.getElementById('flower-id-hidden').value = flower.flower_id || '';
+      document.getElementById('flower-code-hidden').value = flower.print_code || flower.flower_name[0].toUpperCase();
+      document.getElementById('flower-autocomplete-box').style.display = 'none';
+      if (!flower.flower_id || flower.flower_id.startsWith('fid_')) {
+        const saved = await ensureFlowerSaved(flower.flower_name, flower.print_code);
+        if (saved && saved.flower_id) {
+          document.getElementById('flower-id-hidden').value = saved.flower_id;
+          document.getElementById('flower-code-hidden').value = saved.print_code || flower.flower_name[0].toUpperCase();
+        }
+      }
+      document.getElementById('qty-input').focus();
+      updateLiveCalc();
+    }
+
+    function onFlowerKeyDown(e) {
+      const box = document.getElementById('flower-autocomplete-box');
+      if (box.style.display !== 'block') return;
+
+      const items = box.querySelectorAll('.autocomplete-item');
+      let currentIdx = -1;
+      items.forEach((it, idx) => { if (it.classList.contains('active')) currentIdx = idx; });
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (currentIdx < items.length - 1) {
+          items.forEach(it => it.classList.remove('active'));
+          items[currentIdx + 1].classList.add('active');
+          items[currentIdx + 1].scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (currentIdx > 0) {
+          items.forEach(it => it.classList.remove('active'));
+          items[currentIdx - 1].classList.add('active');
+          items[currentIdx - 1].scrollIntoView({ block: 'nearest' });
+        }
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        if (currentIdx >= 0) {
+          e.preventDefault();
+          items[currentIdx].click();
+        }
+      } else if (e.key === 'Escape') {
+        box.style.display = 'none';
+      }
+    }
+
+    // Close autocomplete on click outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#dealer-name-input') && !e.target.closest('#dealer-autocomplete-box')) {
+        const dBox = document.getElementById('dealer-autocomplete-box');
+        if (dBox) dBox.style.display = 'none';
+      }
+      if (!e.target.closest('#flower-name-input') && !e.target.closest('#flower-autocomplete-box')) {
+        const fBox = document.getElementById('flower-autocomplete-box');
+        if (fBox) fBox.style.display = 'none';
+      }
+    });
+
+    // ==========================================
+    // 3. LIVE CALCULATION (LESSED QTY * RATE = AMOUNT)
+    // ==========================================
+    async function updateLiveCalc() {
+      const qty = document.getElementById('qty-input').value.trim();
+      const rate = document.getElementById('rate-input').value;
+      if (!qty || !rate) {
+        document.getElementById('calc-orig').textContent = '0.0 kg';
+        document.getElementById('calc-rate').textContent = '₹' + (parseFloat(rate) || 0).toFixed(2);
+        document.getElementById('calc-total').textContent = '₹0.00';
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/calculate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: false })
+        });
+        const d = await res.json();
+        if (d.original_quantity !== undefined) {
+          document.getElementById('calc-orig').textContent = d.original_quantity.toFixed(1) + ' kg';
+          document.getElementById('calc-rate').textContent = '₹' + d.rate_per_unit.toFixed(2);
+          document.getElementById('calc-total').textContent = '₹' + d.amount.toFixed(2);
+        }
+      } catch (e) {}
+    }
+
+    // ==========================================
+    // 4. ADD DEALER VARIETY RECORD & AUTO-SAVE
+    // ==========================================
+    async function addDealerData(e) {
+      e.preventDefault();
+      const dateVal = document.getElementById('tx-date').value;
+      const serialNo = parseInt(document.getElementById('serial-no').value) || null;
+      let dealerName = document.getElementById('dealer-name-input').value.trim().toUpperCase();
+      let flowerName = document.getElementById('flower-name-input').value.trim();
+      let flowerId = document.getElementById('flower-id-hidden').value;
+      let printCode = document.getElementById('flower-code-hidden').value;
+      const qtyStr = document.getElementById('qty-input').value.trim();
+      const rateVal = parseFloat(document.getElementById('rate-input').value) || 0;
+
+      if (!dealerName || !flowerName || !qtyStr || !rateVal) {
+        alert("Please fill in Dealer Name, Particulars (Variety), Quantity, and Rate.");
+        return;
+      }
+
+      // Check existing flower
+      const matchedFlower = flowerList.find(x => x.flower_name.toLowerCase() === flowerName.toLowerCase());
+      if (matchedFlower) {
+        flowerId = matchedFlower.flower_id;
+        printCode = matchedFlower.print_code;
+      }
+
+      // Resolve dealer id if existing
+      const dealerObj = dealerList.find(x => (x.dealer_name || '').toUpperCase() === dealerName);
+
+      // If dealer name changes from previous active dealer, start new bill
+      if (activeDealerName && activeDealerName.toUpperCase() !== dealerName) {
+        activeDealerVarietyCount = 0;
+      }
+
+      const payload = {
+        transaction_date: dateVal,
+        serial_no: serialNo,
+        dealer_serial_no: serialNo,
+        dealer_id: dealerObj ? dealerObj.dealer_id : null,
+        dealer_name: dealerName,
+        flower_id: flowerId || null,
+        flower_name: flowerName,
+        print_code: printCode || null,
+        quantity: qtyStr,
+        rate: rateVal,
+        apply_reduction: false, // client enters lessed qty directly
+        payment_type: 'CREDIT',
+        party_type: 'DEALER'
+      };
+
+      try {
+        const res = await fetch('/api/transactions', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.transaction_id) {
+          lastAddedTxId = data.transaction_id;
+
+          // AUTO-SAVE / UPDATE DEALER IN MASTER CACHE
+          const realDealerId = data.dealer_id;
+          const dIdx = dealerList.findIndex(x => (x.dealer_name || '').toUpperCase() === dealerName);
+          if (dIdx >= 0) {
+            if (realDealerId) dealerList[dIdx].dealer_id = realDealerId;
+          } else {
+            dealerList.push({
+              dealer_id: realDealerId || ('did_' + Date.now()),
+              dealer_name: dealerName,
+              location: 'Hosur'
+            });
+            dealerList.sort((a, b) => (a.dealer_name || '').localeCompare(b.dealer_name || ''));
+            populateFilterDealers();
+            populateDealerPrintDropdown();
+          }
+
+          // AUTO-SAVE / UPDATE VARIETY IN MASTER CACHE
+          const realFlowerId = data.flower_id;
+          const realCode = data.print_code || flowerName[0].toUpperCase();
+          const fIdx = flowerList.findIndex(x => x.flower_name.toLowerCase() === flowerName.toLowerCase());
+          if (fIdx >= 0) {
+            if (realFlowerId) flowerList[fIdx].flower_id = realFlowerId;
+            if (realCode) flowerList[fIdx].print_code = realCode;
+          } else {
+            flowerList.push({
+              flower_id: realFlowerId || ('fid_' + Date.now()),
+              flower_name: flowerName,
+              print_code: realCode
+            });
+            flowerList.sort((a, b) => (a.flower_name || '').localeCompare(b.flower_name || ''));
+          }
+
+          // Instantly sync updated dealer and flower lists to local storage
+          saveLocalMasterData();
+
+          // INCREMENT SERIAL NUMBER SEQUENTIALLY ONE AFTER ANOTHER: 1, 2, 3...
+          const currentSl = data.serial_no || serialNo || 1;
+          document.getElementById('serial-no').value = currentSl + 1;
+
+          // Keep active dealer visible so operator knows whose bill is active
+          activeDealerId = data.dealer_id || (dealerObj ? dealerObj.dealer_id : null);
+          activeDealerName = dealerName;
+          activeDealerVarietyCount++;
+
+          const lockBar = document.getElementById('dealer-lock-bar');
+          lockBar.style.display = 'flex';
+          document.getElementById('lock-sl-no').textContent = `Active Bill`;
+          document.getElementById('lock-dealer-name').textContent = activeDealerName;
+          document.getElementById('lock-variety-count').textContent = `(${activeDealerVarietyCount} ${activeDealerVarietyCount === 1 ? 'item' : 'items'} added)`;
+
+          // Reset Variety, Quantity & Rate for next entry
+          document.getElementById('flower-name-input').value = '';
+          document.getElementById('flower-id-hidden').value = '';
+          document.getElementById('flower-code-hidden').value = '';
+          document.getElementById('qty-input').value = '';
+          document.getElementById('rate-input').value = '';
+          document.getElementById('calc-orig').textContent = '0.0 kg';
+          document.getElementById('calc-rate').textContent = '₹0.00';
+          document.getElementById('calc-total').textContent = '₹0.00';
+
+          // Focus Particulars (Variety) input for lightning-fast multi-variety entry!
+          document.getElementById('flower-name-input').focus();
+
+          // Refresh daily records table
+          await loadDailyRecords();
+        } else {
+          alert('Error adding dealer entry: ' + (data.error || 'Failed to save'));
+        }
+      } catch (err) {
+        alert('Network or server error: ' + err.message);
+      }
+    }
+
+    // Unlock & Finish Current Dealer (moves to next dealer bill)
+    function finishCurrentDealer() {
+      activeDealerId = null;
+      activeDealerName = null;
+      activeDealerVarietyCount = 0;
+
+      document.getElementById('dealer-lock-bar').style.display = 'none';
+
+      const dInput = document.getElementById('dealer-name-input');
+      dInput.value = '';
+      document.getElementById('flower-name-input').value = '';
+      document.getElementById('flower-id-hidden').value = '';
+      document.getElementById('flower-code-hidden').value = '';
+      dInput.focus();
+    }
+
+    // ==========================================
+    // 5. LOAD DAILY RECORDS (7 CLEAN COLUMNS)
+    // ==========================================
+    function renderDailyRecordsTable(data, dateVal) {
+      const records = data.records || [];
+      const batch = data.batch || {};
+      const tbody = document.getElementById('daily-records-body');
+      const tfoot = document.getElementById('daily-records-foot');
+      tbody.innerHTML = '';
+      activeTxCache = {};
+
+      // Update Batch Status Banner
+      currentBatchStatus = batch.status || 'DRAFT';
+      const banner = document.getElementById('daily-batch-banner');
+      const badge = document.getElementById('banner-status-badge');
+      const authInfo = document.getElementById('banner-auth-info');
+      const saveBtn = document.getElementById('btn-save-batch');
+      const authBtn = document.getElementById('btn-auth-batch');
+
+      banner.className = 'batch-banner ' + (currentBatchStatus === 'AUTHENTICATED' ? 'batch-authenticated' : (currentBatchStatus === 'SAVED' ? 'batch-saved' : 'batch-draft'));
+      badge.textContent = currentBatchStatus;
+
+      if (currentBatchStatus === 'AUTHENTICATED') {
+        authInfo.textContent = `✓ Authenticated & Verified by ${batch.authenticated_by || 'Owner'} on ${new Date(batch.authenticated_at).toLocaleTimeString('en-IN')}`;
+        saveBtn.style.display = 'none';
+        authBtn.style.display = 'none';
+      } else if (currentBatchStatus === 'SAVED') {
+        authInfo.textContent = `All entries finalized by ${batch.saved_by || 'Operator'}. Awaiting Owner authentication.`;
+        saveBtn.textContent = '✓ Saved';
+        saveBtn.style.display = 'inline-flex';
+        authBtn.style.display = 'inline-flex';
+      } else {
+        authInfo.textContent = `Operator recording morning mandi counter sales.`;
+        saveBtn.textContent = "💾 Save & Finalize Day's Record";
+        saveBtn.style.display = 'inline-flex';
+        authBtn.style.display = 'none';
+      }
+
+      document.getElementById('badge-daily-count').textContent = `${records.length} ${records.length === 1 ? 'Line Item' : 'Line Items'}`;
+
+      if (records.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" style="text-align: center; color: var(--muted); padding: 2rem;">
+              No dealer records added for ${dateVal} yet. Enter dealer data above and click <strong>➕ Add to Bill</strong>.
+            </td>
+          </tr>
+        `;
+        tfoot.style.display = 'none';
+        return;
+      }
+
+      records.forEach(r => {
+        activeTxCache[r.transaction_id] = r;
+        const tr = document.createElement('tr');
+        tr.className = 'clickable-row' + (r.transaction_id === lastAddedTxId ? ' new-row-highlight' : '');
+        tr.title = 'Click to edit or reassign entry';
+        tr.onclick = () => openRowEditModal(r.transaction_id);
+
+        const slDisplay = r.serial_no || r.dealer_serial_no ? `<strong>${r.serial_no || r.dealer_serial_no}</strong>` : `<span style="color:var(--muted);">-</span>`;
+        const pCode = r.print_code_snapshot || (r.flower_name_snapshot ? r.flower_name_snapshot[0].toUpperCase() : 'F');
+
+        tr.innerHTML = `
+          <td class="mono font-bold" style="font-size: 0.95rem; color: var(--primary-dark); text-align: center;">${slDisplay}</td>
+          <td><code>#${r.transaction_number}</code></td>
+          <td><strong style="text-transform: uppercase;">${(r.party_name_snapshot || '').toUpperCase()}</strong></td>
+          <td>${r.flower_name_snapshot} <span class="code-badge">${pCode}</span></td>
+          <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 0.95rem;">${r.original_quantity.toFixed(1)}</td>
+          <td class="mono" style="text-align: right;">₹${r.rate_per_unit.toFixed(2)}</td>
+          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1rem;">₹${r.amount.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      // Totals Footer (7 columns, no billable qty, no status)
+      const summary = data.summary || {};
+      tfoot.style.display = 'table-footer-group';
+      document.getElementById('foot-count').textContent = summary.item_count || records.length;
+      document.getElementById('foot-gross').textContent = (summary.total_gross || 0).toFixed(1) + ' kg';
+      document.getElementById('foot-amount').textContent = '₹' + (summary.total_amount || 0).toFixed(2);
+    }
+
+    async function loadDailyRecords() {
+      const dateVal = document.getElementById('tx-date').value;
+      if (!dateVal) return;
+
+      // 1. Instant 0ms render from Local Browser Storage
+      const cached = getLocalDailyCache(dateVal);
+      if (cached) {
+        renderDailyRecordsTable(cached, dateVal);
+      }
+
+      // 2. Authoritative sync with SQLite database on server
+      try {
+        const res = await fetch(`/api/daily-batch?date=${dateVal}`);
+        const data = await res.json();
+        renderDailyRecordsTable(data, dateVal);
+        saveLocalDailyCache(dateVal, data);
+      } catch (err) {
+        console.error("Failed to load daily records:", err);
+      }
+    }
+
+    // Save Daily Batch (Operator finalizes day)
+    async function saveDayRecord() {
+      const dateVal = document.getElementById('tx-date').value;
+      if (!confirm(`Save and finalize daily records for ${dateVal}? Once saved, dealer separated sections will be ready for Owner authentication.`)) return;
+
+      try {
+        const res = await fetch('/api/daily-batch/save', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ date: dateVal, operator: 'OPERATOR' })
+        });
+        const d = await res.json();
+        if (d.success) {
+          alert(`✅ Daily records for ${dateVal} saved successfully! Sections are now partitioned per dealer.`);
+          loadDailyRecords();
+          loadDealerSections();
+        }
+      } catch (e) {
+        alert('Save error: ' + e.message);
+      }
+    }
+
+    // Authenticate Daily Batch (Owner authorization)
+    async function authenticateDayRecord() {
+      const dateVal = document.getElementById('tx-date').value;
+      if (!confirm(`🛡️ Confirm Owner Authentication for ${dateVal}?\nThis verifies all mandi sales and locks the records.`)) return;
+
+      try {
+        const res = await fetch('/api/daily-batch/authenticate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ date: dateVal, owner: 'OWNER' })
+        });
+        const d = await res.json();
+        if (d.success) {
+          alert(`🛡️ Authenticated and locked by Owner for ${dateVal}!`);
+          loadDailyRecords();
+          loadDealerSections();
+        }
+      } catch (e) {
+        alert('Auth error: ' + e.message);
+      }
+    }
+
+    // Load Separated Dealer Sections View
+    async function loadDealerSections() {
+      const dateVal = document.getElementById('tx-date').value;
+      const res = await fetch(`/api/daily-batch?date=${dateVal}`);
+      const data = await res.json();
+      const sections = data.sections || [];
+      const container = document.getElementById('dealer-sections-container');
+      container.innerHTML = '';
+
+      if (sections.length === 0) {
+        container.innerHTML = `
+          <div style="text-align: center; color: var(--muted); padding: 3rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px;">
+            No dealer records to display for ${dateVal}.
+          </div>
+        `;
+        return;
+      }
+
+      sections.forEach(sec => {
+        const secDiv = document.createElement('div');
+        secDiv.className = 'dealer-section-card';
+
+        const rowsHtml = sec.items.map((it, idx) => {
+          const pCode = it.print_code_snapshot || (it.flower_name_snapshot ? it.flower_name_snapshot[0].toUpperCase() : 'F');
+          const sl = it.serial_no || it.dealer_serial_no || (idx + 1);
+          return `
+            <tr class="clickable-row" onclick="openRowEditModal('${it.transaction_id}')" title="Click to edit or reassign this line item">
+              <td class="mono font-bold">${sl}</td>
+              <td><code>#${it.transaction_number}</code></td>
+              <td>${it.flower_name_snapshot}</td>
+              <td><span class="code-badge" style="font-size:0.9rem;">${pCode}</span></td>
+              <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${it.original_quantity.toFixed(1)}</td>
+              <td class="mono" style="text-align: right;">₹${it.rate_per_unit.toFixed(2)}</td>
+              <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${it.amount.toFixed(2)}</td>
+            </tr>
+          `;
+        }).join('');
+
+        secDiv.innerHTML = `
+          <div class="dealer-section-header">
+            <h4>
+              <span class="sl-badge" style="background:var(--primary); color:white; padding:2px 8px; border-radius:4px; font-family:'JetBrains Mono';">Sl #${sec.serial_no || sec.dealer_serial_no || '-'}</span>
+              <span style="text-transform: uppercase;">${(sec.dealer_name || '').toUpperCase()}</span>
+            </h4>
+            <div style="display: flex; gap: 0.75rem; align-items: center;">
+              <span style="font-size: 0.85rem; color: #475569;">
+                <strong>${sec.items.length}</strong> ${sec.items.length === 1 ? 'Variety' : 'Varieties'} &nbsp;|&nbsp;
+                Total Qty: <strong>${sec.total_gross.toFixed(1)} kg</strong> &nbsp;|&nbsp;
+                Total: <strong style="color:var(--primary-dark); font-size:1.05rem;">₹${sec.total_amount.toFixed(2)}</strong>
+              </span>
+              <button class="btn btn-sm btn-outline" onclick="printSingleDealer('${sec.dealer_id}')">🖨️ Print Slip</button>
+            </div>
+          </div>
+          <div class="table-responsive" style="margin: 0;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width: 50px;">Sl #</th>
+                  <th>Bill #</th>
+                  <th>Particulars (Variety)</th>
+                  <th>Print Code</th>
+                  <th style="text-align: right;">Qty (kg)</th>
+                  <th style="text-align: right;">Rate (₹)</th>
+                  <th style="text-align: right;">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="4" style="text-align: right;">Dealer Bill Total:</td>
+                  <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${sec.total_gross.toFixed(1)} kg</td>
+                  <td></td>
+                  <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1.05rem;">₹${sec.total_amount.toFixed(2)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        `;
+        container.appendChild(secDiv);
+      });
+    }
+
+    // Row Edit & Reassign Modal (Direct click on table row)
+    function openRowEditModal(txId) {
+      const tx = activeTxCache[txId];
+      if (!tx) return;
+
+      document.getElementById('edit-modal-tx-id').value = txId;
+      document.getElementById('edit-modal-bill-badge').textContent = `Bill #${tx.transaction_number}`;
+      document.getElementById('edit-modal-serial-no').value = tx.serial_no || tx.dealer_serial_no || 1;
+      document.getElementById('edit-modal-dealer-name').value = (tx.party_name_snapshot || '').toUpperCase();
+
+      // Populate flower select in modal
+      const fSelect = document.getElementById('edit-modal-flower-select');
+      fSelect.innerHTML = '';
+      flowerList.forEach(f => {
+        const pCode = f.print_code || f.flower_name[0].toUpperCase();
+        const opt = document.createElement('option');
+        opt.value = f.flower_id;
+        opt.dataset.name = f.flower_name;
+        opt.dataset.code = pCode;
+        opt.textContent = `${f.flower_name} [${pCode}]`;
+        if (f.flower_id === tx.flower_id || f.flower_name.toLowerCase() === (tx.flower_name_snapshot || '').toLowerCase()) {
+          opt.selected = true;
+        }
+        fSelect.appendChild(opt);
+      });
+
+      document.getElementById('edit-modal-qty').value = tx.original_quantity;
+      document.getElementById('edit-modal-rate').value = tx.rate_per_unit;
+
+      updateEditModalCalc();
+      document.getElementById('modal-row-edit').classList.add('active');
+    }
+
+    function closeRowEditModal() {
+      document.getElementById('modal-row-edit').classList.remove('active');
+      document.getElementById('edit-modal-dealer-autocomplete-box').style.display = 'none';
+    }
+
+    function onEditModalDealerInput(e) {
+      const start = e.target.selectionStart;
+      const end = e.target.selectionEnd;
+      e.target.value = e.target.value.toUpperCase();
+      if (start !== null && end !== null) {
+        e.target.setSelectionRange(start, end);
+      }
+      const val = e.target.value.trim().toUpperCase();
+      const box = document.getElementById('edit-modal-dealer-autocomplete-box');
+      if (!val) {
+        box.style.display = 'none';
+        return;
+      }
+      const matches = dealerList.filter(d => (d.dealer_name || '').toUpperCase().startsWith(val) || (d.dealer_name || '').toUpperCase().includes(val));
+      if (matches.length === 0) {
+        box.style.display = 'none';
+        return;
+      }
+      box.innerHTML = '';
+      matches.slice(0, 6).forEach((d) => {
+        const item = document.createElement('div');
+        item.className = 'autocomplete-item';
+        const dName = (d.dealer_name || '').toUpperCase();
+        item.innerHTML = `<span><strong style="text-transform: uppercase;">${dName}</strong></span><span style="font-size:0.75rem; color:#64748b;">${d.location || 'Hosur'}</span>`;
+        item.onclick = () => {
+          document.getElementById('edit-modal-dealer-name').value = dName;
+          box.style.display = 'none';
+        };
+        box.appendChild(item);
+      });
+      box.style.display = 'block';
+    }
+
+    function onEditModalDealerKeyDown(e) {
+      if (e.key === 'Escape') {
+        document.getElementById('edit-modal-dealer-autocomplete-box').style.display = 'none';
+      }
+    }
+
+    function onEditModalFlowerChanged() {
+      updateEditModalCalc();
+    }
+
+    async function updateEditModalCalc() {
+      const qty = document.getElementById('edit-modal-qty').value.trim();
+      const rate = document.getElementById('edit-modal-rate').value;
+      if (!qty || !rate) {
+        document.getElementById('edit-modal-calc-gross').textContent = '0.0 kg';
+        document.getElementById('edit-modal-calc-rate').textContent = '₹0.00';
+        document.getElementById('edit-modal-calc-amount').textContent = '₹0.00';
+        return;
+      }
+      try {
+        const res = await fetch('/api/calculate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: false })
+        });
+        const d = await res.json();
+        if (d.original_quantity !== undefined) {
+          const displayQty = d.billable_quantity !== undefined ? d.billable_quantity : d.original_quantity;
+          document.getElementById('edit-modal-calc-gross').textContent = displayQty.toFixed(1) + ' kg';
+          document.getElementById('edit-modal-calc-rate').textContent = '₹' + parseFloat(rate).toFixed(2);
+          document.getElementById('edit-modal-calc-amount').textContent = '₹' + d.amount.toFixed(2);
+        }
+      } catch (e) {}
+    }
+
+    async function submitRowEdit(e) {
+      e.preventDefault();
+      const txId = document.getElementById('edit-modal-tx-id').value;
+      const serialNo = parseInt(document.getElementById('edit-modal-serial-no').value) || null;
+      const dealerName = document.getElementById('edit-modal-dealer-name').value.trim().toUpperCase();
+      const fSelect = document.getElementById('edit-modal-flower-select');
+      const fOpt = fSelect.selectedOptions[0];
+      const flowerId = fSelect.value;
+      const flowerName = fOpt ? fOpt.dataset.name : '';
+      const printCode = fOpt ? fOpt.dataset.code : '';
+      const qty = document.getElementById('edit-modal-qty').value.trim();
+      const rate = parseFloat(document.getElementById('edit-modal-rate').value) || 0;
+
+      const payload = {
+        serial_no: serialNo,
+        dealer_name: dealerName,
+        flower_id: flowerId,
+        flower_name: flowerName,
+        print_code: printCode,
+        quantity: qty,
+        rate: rate,
+        apply_reduction: false,
+        operator: 'OPERATOR'
+      };
+
+      try {
+        const res = await fetch(`/api/transactions/${txId}`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (d.success) {
+          if (d.transaction) {
+            const tDealerId = d.transaction.dealer_id;
+            const tDealerName = (d.transaction.party_name_snapshot || dealerName).toUpperCase();
+            const dIdx = dealerList.findIndex(x => (x.dealer_name || '').toUpperCase() === tDealerName);
+            if (dIdx >= 0) {
+              if (tDealerId) dealerList[dIdx].dealer_id = tDealerId;
+            } else {
+              dealerList.push({ dealer_id: tDealerId || ('did_' + Date.now()), dealer_name: tDealerName, location: 'Hosur' });
+              dealerList.sort((a, b) => (a.dealer_name || '').localeCompare(b.dealer_name || ''));
+              populateFilterDealers();
+              populateDealerPrintDropdown();
+            }
+
+            const tFlowerId = d.transaction.flower_id;
+            const tFlowerName = d.transaction.flower_name_snapshot || flowerName;
+            const tCode = d.transaction.print_code_snapshot || printCode;
+            if (tFlowerName) {
+              const fIdx = flowerList.findIndex(x => x.flower_name.toLowerCase() === tFlowerName.toLowerCase());
+              if (fIdx >= 0) {
+                if (tFlowerId) flowerList[fIdx].flower_id = tFlowerId;
+                if (tCode) flowerList[fIdx].print_code = tCode;
+              } else {
+                flowerList.push({ flower_id: tFlowerId || ('fid_' + Date.now()), flower_name: tFlowerName, print_code: tCode });
+                flowerList.sort((a, b) => (a.flower_name || '').localeCompare(b.flower_name || ''));
+              }
+            }
+            saveLocalMasterData();
+          }
+          closeRowEditModal();
+          loadDailyRecords();
+          loadDealerSections();
+        } else {
+          alert('Failed to update entry: ' + (d.error || 'Server error'));
+        }
+      } catch (err) {
+        alert('Update error: ' + err.message);
+      }
+    }
+
+    async function deleteFromEditModal() {
+      const txId = document.getElementById('edit-modal-tx-id').value;
+      const sl = document.getElementById('edit-modal-serial-no').value;
+      const dealer = document.getElementById('edit-modal-dealer-name').value;
+      if (!confirm(`Are you sure you want to delete entry Sl #${sl} for ${dealer}?`)) return;
+
+      try {
+        const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+        const d = await res.json();
+        if (d.success) {
+          closeRowEditModal();
+          loadDailyRecords();
+          loadDealerSections();
+          fetchNextSerialNo(document.getElementById('tx-date').value);
+        } else {
+          alert('Failed to delete entry');
+        }
+      } catch (e) {
+        alert('Delete error: ' + e.message);
+      }
+    }
+
+    // Owner Dealer Reassign Modal
+    function openReassignModal(txId) {
+      const tx = activeTxCache[txId];
+      if (!tx) return;
+      document.getElementById('reassign-tx-id').value = txId;
+      document.getElementById('reassign-tx-label').value = `Bill #${tx.transaction_number}: ${tx.party_name_snapshot} — ${tx.original_quantity}kg ${tx.flower_name_snapshot}`;
+      document.getElementById('modal-reassign-dealer').classList.add('active');
+    }
+
+    function closeReassignModal() {
+      document.getElementById('modal-reassign-dealer').classList.remove('active');
+    }
+
+    async function submitDealerReassign(e) {
+      e.preventDefault();
+      const txId = document.getElementById('reassign-tx-id').value;
+      const newDealerId = document.getElementById('reassign-new-dealer-select').value;
+      const reason = document.getElementById('reassign-reason').value;
+
+      if (!newDealerId) {
+        alert("Please select the new dealer.");
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/transactions/reassign', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ transaction_id: txId, new_dealer_id: newDealerId, owner: 'OWNER', reason: reason })
+        });
+        const d = await res.json();
+        if (d.success) {
+          alert("✅ Dealer reassigned successfully by Owner!");
+          closeReassignModal();
+          loadDailyRecords();
+          loadDealerSections();
+        } else {
+          alert('Error: ' + (d.error || 'Reassignment failed'));
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    async function deleteDailyRecord(txId, slNo, dealerName) {
+      const confirmMsg = `Delete entry ${slNo ? 'Sl #' + slNo : ''} (${dealerName})?`;
+      if (!confirm(confirmMsg)) return;
+
+      try {
+        const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+        const d = await res.json();
+        if (d.success) {
+          loadDailyRecords();
+          loadDealerSections();
+          fetchNextSerialNo(document.getElementById('tx-date').value);
+        } else {
+          alert('Failed to delete transaction.');
+        }
+      } catch (e) {
+        alert('Delete error: ' + e.message);
+      }
+    }
+
+    // Ledger History
+    async function loadLedgerData() {
+      const did = document.getElementById('filter-ledger-dealer').value;
+      const url = did ? `/api/registers?type=DEALER&party_id=${did}` : `/api/registers?type=DEALER`;
+      const res = await fetch(url);
+      const data = await res.json();
+      const tbody = document.getElementById('ledger-rows');
+      tbody.innerHTML = '';
+
+      if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; color: var(--muted); padding: 1.5rem;">No historical ledger records found.</td></tr>';
+        return;
+      }
+
+      data.forEach(r => {
+        activeTxCache[r.transaction_id] = r;
+        const tr = document.createElement('tr');
+        const badgeCls = r.bill_status === 'ACKNOWLEDGED' ? 'badge-acknowledged' : (r.bill_status === 'SETTLED' ? 'badge-settled' : 'badge-pending');
+        const pCode = r.print_code_snapshot || r.flower_name_snapshot[0].toUpperCase();
+
+        tr.innerHTML = `
+          <td>${r.transaction_date}</td>
+          <td class="mono"><strong>${r.dealer_serial_no || '-'}</strong></td>
+          <td><code>#${r.transaction_number}</code></td>
+          <td><strong>${r.party_name_snapshot}</strong></td>
+          <td>${r.flower_name_snapshot}</td>
+          <td><span class="code-badge">${pCode}</span></td>
+          <td class="mono" style="text-align: right;">${r.original_quantity.toFixed(1)}</td>
+          <td class="mono" style="text-align: right; color: var(--danger);">${r.reduction_quantity.toFixed(1)}</td>
+          <td class="mono font-bold" style="text-align: right;">${r.billable_quantity.toFixed(1)}</td>
+          <td class="mono" style="text-align: right;">₹${r.rate_per_unit.toFixed(1)}</td>
+          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${r.amount.toFixed(2)}</td>
+          <td><span class="badge-status ${badgeCls}">${r.bill_status}</span></td>
+          <td style="white-space: nowrap;">
+            <button class="btn btn-sm btn-outline" onclick="openReassignModal('${r.transaction_id}')">🔄 Reassign</button>
+            <button class="btn btn-sm btn-outline" style="color: var(--primary);" onclick="openChangeRequestModal('${r.transaction_id}')">✏️ Edit</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Change Request Modal
+    function openChangeRequestModal(txId) {
+      const tx = activeTxCache[txId];
+      if (!tx) return;
+      document.getElementById('cr-tx-id').value = txId;
+      document.getElementById('cr-tx-label').value = `#${tx.transaction_number} - ${tx.party_name_snapshot} (${tx.flower_name_snapshot})`;
+      updateOldValDisplay();
+      document.getElementById('modal-change-request').classList.add('active');
+    }
+
+    function closeChangeModal() {
+      document.getElementById('modal-change-request').classList.remove('active');
+    }
+
+    function updateOldValDisplay() {
+      const txId = document.getElementById('cr-tx-id').value;
+      const tx = activeTxCache[txId];
+      const field = document.getElementById('cr-field-name').value;
+      if (tx) {
+        document.getElementById('cr-old-val').value = tx[field] || '';
+      }
+    }
+
+    async function submitChangeRequestForm(e) {
+      e.preventDefault();
+      const payload = {
+        transaction_id: document.getElementById('cr-tx-id').value,
+        field_name: document.getElementById('cr-field-name').value,
+        proposed_value: document.getElementById('cr-new-val').value,
+        reason: document.getElementById('cr-reason').value
+      };
+
+      const res = await fetch('/api/approvals', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.request_id) {
+        alert('✅ Change request submitted to Owner for review!');
+        closeChangeModal();
+        loadApprovalQueue();
+      } else {
+        alert('Error: ' + (data.error || 'Failed to submit'));
+      }
+    }
+
+    // Owner Approval Queue
+    async function loadApprovalQueue() {
+      const res = await fetch('/api/approvals');
+      const reqs = await res.json();
+      const tbody = document.getElementById('approvals-rows');
+      tbody.innerHTML = '';
+
+      const countBadge = document.getElementById('badge-approval-count');
+      if (reqs.length > 0) {
+        countBadge.textContent = reqs.length;
+        countBadge.style.display = 'inline-block';
+      } else {
+        countBadge.style.display = 'none';
+      }
+
+      if (reqs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--muted); padding: 1.5rem;">No pending change requests. All billing records verified.</td></tr>';
+        return;
+      }
+
+      reqs.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>#${r.transaction_number}</strong></td>
+          <td><strong>${r.party_name_snapshot}</strong></td>
+          <td>${r.flower_name_snapshot}</td>
+          <td><code>${r.field_name}</code></td>
+          <td class="mono" style="color: var(--danger);">${r.old_value}</td>
+          <td class="mono font-bold" style="color: var(--accent);">${r.proposed_value}</td>
+          <td>${r.reason}</td>
+          <td>${r.requested_by}</td>
+          <td style="white-space: nowrap;">
+            <button class="btn btn-sm btn-success" onclick="reviewRequest('${r.request_id}', 'APPROVED')">✓ Approve</button>
+            <button class="btn btn-sm btn-danger" onclick="reviewRequest('${r.request_id}', 'REJECTED')">✕ Reject</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function reviewRequest(reqId, decision) {
+      const comments = prompt(`Enter comments for ${decision} (optional):`) || '';
+      const res = await fetch('/api/approvals/review', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ request_id: reqId, decision: decision, comments: comments })
+      });
+      const data = await res.json();
+      if (data.status) {
+        alert(`Request was ${data.status}!`);
+        loadApprovalQueue();
+        loadDailyRecords();
+        loadLedgerData();
+      } else {
+        alert('Error: ' + (data.error || 'Review failed'));
+      }
+    }
+
+    // Archive Snapshots
+    async function loadArchiveList() {
+      const res = await fetch('/api/archive/list');
+      const rows = await res.json();
+      const tbody = document.getElementById('archive-rows');
+      tbody.innerHTML = '';
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: var(--muted); padding: 1.5rem;">No cycle snapshots generated yet.</td></tr>';
+        return;
+      }
+
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        const shortHash = r.file_hash.substring(0, 12) + '...';
+        tr.innerHTML = `
+          <td><strong>${r.cycle_id}</strong></td>
+          <td><span class="badge" style="background:#0284c7; color:white; font-size:0.7rem; padding:2px 6px; border-radius:4px;">${r.export_type}</span></td>
+          <td><code>v${String(r.version).padStart(3, '0')}</code></td>
+          <td class="mono">${r.file_name}</td>
+          <td class="mono">${r.row_count}</td>
+          <td class="mono font-bold">₹${r.total_amount.toFixed(2)}</td>
+          <td><code title="${r.file_hash}">${shortHash}</code> ✓</td>
+          <td>${new Date(r.created_at).toLocaleString('en-IN')}</td>
+          <td>
+            <a href="/api/archive/download?id=${r.export_id}" class="btn btn-sm btn-outline" download>⬇️ Download</a>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function triggerCycleExport() {
+      const dateVal = document.getElementById('export-cycle-date').value;
+      const res = await fetch('/api/archive/export', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ date: dateVal })
+      });
+      const data = await res.json();
+      if (data.cycle_id) {
+        alert(`✅ Generated 15-Day Cycle Snapshot for ${data.cycle_id} (Version ${data.version})! Master and Dealer CSV files archived with SHA-256 hashes.`);
+        loadArchiveList();
+      } else {
+        alert('Error: ' + (data.error || 'Export failed'));
+      }
+    }
+
+    // ==========================================
+    // 5. DEALER PRINT CENTER (EXACT PHYSICAL CASH/CREDIT BILL PAD - SINGLE-OCCURRENCE ONLY)
+    // ==========================================
+    // Authentic Full-Pinnacle Shree Lagumamma Devi Shrine & Oval NMS Stamp in Black Format
+    const LAGUMAMMA_DEVI_BLACK_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIIAAADKCAYAAABpCJj8AABIB0lEQVR4nO29eZRd13Xe+au5ClMVpiJAgJg4UxRFEqREURRJyZolS4osWW2nO3HazkriFQ+x0+nEdpJO4qzVqztuJ2kn9kpix0nbUdxxLMvWYIqWqImSKEqUSHEESRAAAZAACBRQGGt8/cd3Pp99T9336lWhqgCosdd6q+q9d9+9Z9hnD9/eZx9YXOoE+sP7dwIvp9c7w+f96drFaoOpA7gK+BlgF9BIrzFgOrwvX1PAufD+CeBHgJ50z+5w/8XqQzmO+9NrQcaxe/ZLFpQ6gK7w/1I904PThQarP7RjPjQFnAEm0vvO9JwOxCiXHC01I8DSMQBognrIk7MMuBLYQHWFxQlshM+atdVSAjSGfoZf8T6XBC0lI3Qg8Xs2vZ9qce35PscTOI1EuqkPeD1wG7ASTZYlRmf4fbP7mpYB24DVwAgwWXOt7xcZYiGYI/ZvwZhtsfRyJA92V/p/BDgKjBfXLAR1IubuTa+S0fuBncDtaDKnwu9aUUdxzXrg7cB9Ta51G3rSq4vWEma2Z3eE/31PqEqg86KlkggNtGqOAIfRwNStorlwekfN/9PpNRG+2wEMob7eANwKDKbv3AaL+onwmUW+bYnICKuANyLp1gD2AqPASeC1dJ/YhrLdVkXt9LOR+uTfjKPFNJXauCCLebEZoezo2fTqQZ2L1IU65clsNUhRnNtQg6oaAFgBfAx4V/p/GWKM+EzQoJ5EA3w63XMVEv3LyCva0q0b2RrvQ9LlAPB94BHgG8ArTdrdRR7zqfSaK9PHfnrMzpsWkxHiKu0F1gJvAoaRxR07N8VMCdGMzCweyEi9aNXbENwB/DDwluK6CaqDOIHU1SG04lYAy2dpRx/qyzBwC3A1cEV6vxs4ke51Ir1G03PKNreSgmY6L44VyP29GxhAzDvGAngri8UItgmmUAc2AO8FfgJ4HfAceTWXkqEV2QZoUC96dwC/ANyY3vcA19Zc53uYpoBTaKUNAGvSayA905KglY63Cnpjus8kYoDvAI8BTwIvoomL/YljENvUkZ6/Pt3nHDJQfwbZJoPAnvR5N+dpfC8mI7hxU6hDd5NXZidaLdZ9q1DHOoDjaPVECWHxP0U2MpejQRoO192HJMCaoj1+lhnJkxvvbwmwKt13Ja1Xq+2KKbKbagkR6ar02gG8hNTIKHAQOBb6aXXnfjaQZNsO7ENS5hxwJ3B9+s1JqnjGvGkxGaGHbID1o8EwjZMHtzd990E0GQ8hPXuyuFc30t+mW4D3IOZamT4bYiYTQPbz44qOurUf2JTa25PaVGeMln20emmlp69ObboDjcU5hKz+IfDnSB2B+hcXj/vzOrSQdiMbZjTcu5fc92btbIsWgxHM0Z7ILrTCVqXPzfmesDE0EW8DNiKv4ntIVNtoHEuvLiTqtwP3I3j1tuL502Sp0Zl+Y2OvGXUxu01QR6UHEA3dRnp+L+r/+vC7nUgSdAAPI8aInkYnMlKvQQx0NRqPFek346nNw8iNHUWwtzGaLmY3uCu00IzgSY766irksg2RrfSh9NkTaEXY8NqAJsSqpbQFtgD/C7LU15HdwEgefLdnKcjPMdM1is/r6O3IuFwHfBbFPkzLgK1k8GsQeDOa6BuR1JoANiO7azPw95GqIX0fpe6stJCMEDvdjSZ7C7INbNxYPK8D7kX2wOPAW9O1vUiSnCav6kEkPYaQ1PgwWZpMIUnhDts9m49L5VUcwZu5UDNVEqXENJIEfagPb0Ht7wW+i+yGA2Qvowu5qeuRoVjSMiQdP4yM0S8gAzJKlrbwioVihCgJppGr+ENIdL8RceyK0KAhxCDbkCrYgnTdURRROxvue1u4z3aqNoB1dDvxgXb6sBgSJAbaGmjMI0h1OzIkTwDPA7+HJMQBsjsbyQZ2nLv1wM+j8fm3wAvpWbbTlowRfC8/dBj4CPCXyHAoZDeph+yimfYCn0OG4iQanDcgyfEO4OZ0XQMxio2rCChFiithsSa52fPiM+skRQxaxXF4HdkgfgX17Sk0biuR2vR41rnd84acF1IixA4PIv3mRo+RY/cRoTNNAL8D/AFaCeuBv4GwhzUI4YvP6qM5A0AWwR6s6DYuBpXPm82j8Pdl+3uBDyCPaB8S84+gFX57+tyrfBx5EyBY+18iL+SVdB+DV20xxkJKBIusDqTnv50+24rUAmQ92UBu1MnU8EeAf5/+vxpJgA8D14V72/iJ+H9JpbW+FDTb85pJpuhtTKJJix7GrcCfAb+NVMQ+ZFPdhozMgfSbF4AvIZViY7Ev/Z0LWLdgZO7vRRP/euCvIiPIHT6XXmeRLfBfgb9MnvBVwG8h5HEi/M4MNFV8VmYRjaX7t8o2WsiXGbTV88ZSf8+lPtVd676V330LxUk6kT31I8D/G77fjySnAaY4F3NShQstESwGT6EgzEvIgOlFjTWnjiPo9Y+ROmggZngfChJZZ44ijKGZLRAt/XJVPo8AGBCDXUXGCmJb50NR8lj97UIrFmTNb0DeUTuSyZLCKXGWeuuAm5DE3JNeIImxGUHXn0U4BMiOOMM84OaFxhEs5kyngP+IxNo/JLtAJ4A/Re6OjctfRL51NCCX0Rq5s242+mhGeQ3412hFgcTpz5FjEJOcn81gfMOM/Rrwr4BHUxu2I13/LmZCzq2og5xH0ZF++16kGj6RrvlzMs5wAI2xKbrSc6LFYIQG4uZlyALeC3wGuYs7kV3wdeBTKD/hCuBDyMtYl35/Mv2+rn1R5xrAAU2GI32PIWmzP303CvyVcA/H8ufbR9NZ5Ps/lJ53MH3+ODmv0dHQHuQ2b0AMFI3maDd0h++Wk4NY08iDOISAuGPp837EPJPpdVEwgskpYjZWRoH/BnwaMYbDtD3IMPwA2TNw1K1utVoCGKqOeYePAZ9HNskB8qSABqrMZp4PWZc7aeUl4D8gJog5CGPIgPs+spe6kCd1P/BxJNaNu8S4Rp2ruQq50DtS376ApMB6siqyPRVRzTnRYjGCRWcMPj2AVvkqcoRvO7IL3kgOthgfqLtnaQecQoy1J93/ATJU68maIjNMXbh3rv2aJLt+r6GJeZYcRXXM4LX0itSNsBWrlNliIBGAG0LjtQ6BcMuBp5H683VzDetXGraYZGvexstWJKK3o870kJNVbCw1A3+mmek2Pgr8O+AZpGZGwncOzhiAGk+vGOadT3/M4B1kj4DQNovoOnoNqQtTTHBtFuGMny9H4zWRfnuWmdnYVitzosVkBCemNJB4vB5hA/8zmviDyBbYRD3IBFXrvAsN/B6kao4iCfAp8mR0k/WvRe8A8hg2kgfNK3Ku1I1WvckZSR1o8h0itofjRFO7jSNIZXQiVTiIVrr73mwMnMHVS9WYvpJq8sy8PaHFYgRPnBlhG/CzSNfZit6A1IPdrzo9aVHsa14GfgOJQydxng3XR2PJm1m2IlTuivPu1UxahfpTtwKNMbhNHch4/S0EFL0JBdHuIEdc7daWtkJEKSOzrCQbolO0VjMtaTElQjfZiFkJ3EN2H0+ScfM61C3SdPj8ANLJzxTPiUzXSYZXuxBSuRbhFivQqlqNGMOSoZlo9vO90kYRkjeePjuc7v1mZPw6i9kqyYzsyTyXfv8CMi67EX4yGNpRRx6bSbKnYBU3Qk5/u+gYwQ23FWs9HZ/bGa4tqRwQJ4G+QFXHQhWRM8DjzzrRRO0HHkTqZBgZqB9EotX3qDPc7KXYQN2HMP1n0rVrUeT0o2Tj7XPpOutx2wslyLML+CrymmL2VqvJtMpzW8sNPHNKRom0WBlK3tEULdgT5Oxhc7fFYF3n7UH0p999Hfha+t2ycG9vYPUKMaNsQfbHWRT3+Ap5kMaBu8iMYE+gjmIfTiMf/vH0vgu5hHekv6sR0ucVGjEBX9+fnj+BGOpBxFBXk1Wg8yDLcSlxhiGkblchyXAKuZRT4fq2GGMxGSF2fjNSD+6EObsZE1ikun1HEcb+56ij3iDj53SEz0AG1PvQAH0ZuXdxQF6kKlkiVF32JX42hECx/alNU8i3X49CyJ7kZjSNmMQTdRj4/dTuv47smWgXle1xFNXxia0IkX0RMdSXETNERnD/WtJCZyhFZHElGqAbUIZStHZbMUFcgcYJvo5W9OH0eR858ycmpgyiPL8dyAY4irwMg1dDSEq8IV3r37faGe0xmk79+TBSFQ8g4/VYatvW9P3dyNd/kZxbEDOFbDP0IaZ4EamID5JtqFbqwfeaRDbPzanPj1G1ky5I5NEr0rQcid5fAr6IVtAY2Y1qFq1zBNEW9/dQBPN6qq5RZKSYn3gXssi/Avw4GlhPZC9azf8JiXdvDok7jupeRhPd/qPAn6R7WZR3IUb4MeQefhZ5BZ7QOmQzAmM3IYl3OozDbON0Nrzfh2D6FWTQbU4RyMVSDSancTvl2tm3rRpo2NX+98PISISZ0bW4mhvkPMAJBGPvCfe1K3c3WkGQM51a+d+WdG7XGgSI2TuxbbIXSZs7Utt/M9yjbq9nVGmnEdNfjVSMvRkbseXv3PdpNB6PI3vjVPguXjsrLVTGjleOddg5lFPwTeDVcN1crdpeZBiaSkTQzzWdRJb7s9Sje2eoRuvmQpF5x6mu6DiOh1FgyHskouoyud0W8YdQ4OrLVGHpcrwiwNadfrsf9flszXVt00KmbkXj0P7tc8zE29v9/XGkg73F3UhhSTE97ATyEL6X7ufVvgyFoN+crotBmrp21A1ivHYDCpm/jjypjpF8F3k3u8lJK3UU0+jOoRX9KDmQFK9p9rvjyL54GDFC9MjmRIsdayiNljp0DPJgOh19FCVjfA6BSJ64ZjGC6DU46mhQpxMZjz+HglvXkPWnvZiyHf6dF0qpb68Efgp5Q/8IrWiDPfuQ5DkWrq9Th3Flj5MZv25lR+s/htAPoTF6mJz+HvvQNi1GMmdcoWMo3/5VMhoHzSFZt2kEickvowHtKK6JFK3xV9DKssVujH49OSl0GRp0Az6+r7GIuDfCn7s/xxG8/SwZSPo4MhS7EANMI4/lXvIGXLelzoCLTHKW2bOL4hiMohyFo2SMxmMyJ1qMxJSp8P9BFBTqRn79hvRdTHT1tbGDx5GYfB4xUA/VLOH4vEbxu2eRsTUSPl9DHqRj5N1V1rMxyymqAEsiB6t2Ab+KvKJ/iib6F9M1v40YYRMyWO9E3ss/o+r21mURzQsNJOMx502LoRriJFvEr0H6eWO4ppk1DBqsI2SErs7qtoqxUbYeAUmnkX6eRoDSDShV7WC6R/RcYoTQNJp+O4QmLgaNjiL3cAJ4P5r0LUhF2Lu4Ir3fjJDGx5Bks1RshGtjv92W2SY2fj+ApNE+qtJkzqHohVYNUad5cEeQGxd1Xzs6bDaXzqu3EzHYh1Hi6zZyTcRrgZ9GeX8vIiOugSawn5k0hTbYfIW8SznGS3rJW/deSv16Aul2J8CURuXfRqjh9WQbp1mkdbZxKUG4lem+G8nSrZS2bdFiGotR7NeJ9VZkTN56Og6OuT0WnLgCoZdbEG7/Kjkl/h4kLf4bmtwbyAjeCFpNrjpyEEU3T6d73EmungYZrBlDzLI+tWU3Yj7XKnB/u1AIvAuprL1UvYL5RAvjAlmBvKGnkfo5Ga6ZUybzYgFKpc53nKFdarY6zOnx8wEExGxHcOsmNBm/hCbaCS3fQZP+Y2jPBWhV/0uqFVyOIkb4BlIpP00u8OF0c5ANcw2SOjFNH2bucroSIZF7kKowljHnlVtcP5D6fTUyyk/WXNMWLWbOohMlBpDoillBncW1deKw/DwyQGe67xVoR9B95N0/VyHc/ovINulADPA4WjUjZPF8HLleu5v04ygKE9+W7r0WJZM8n/p0I5IYtt43IK/EE2z42mX9DiAVFVfu+VAsJzDfrCtgceojRInQjRo5TBWJi9fFfIJW943ibhlyBd+BdkpfgwI9pmuQdT+Qnv0cWoXlRpky9aykKTRxu5BK2YFqNJ1DTDacrlmHpICfV7Z9OZJC+1Em9/7w3VyolCC95MTWnuK6OdFi2ghe0bbK61A8gzrQOnwLVQxiNble0p3hGtsNvSjoY1qHjMkGWsnRcnctgc1ItfQiF/N5NOFfRLp4LZI2t6frz6XnrUG2wg5kI5QpcfZqViIbJkLmdfDzXKiTXDawVQR1VlpsZLEEaFrRbF5C/H4NCh7dWFxnN7PcwPI64JcRs61Dk++gliHwW4B/QNa3/xsKf38DMd67yJlE08An0/0+Rt7iVtfuSGUUsrymnZUcwbVOxGAryPkL0R1tm8kWgxFs6XcgkfUG5OIMMNO1OYv0sH3+ofR5XQfiAK5CoVsX34g7o2L+gNPY+9L1Ja1FCODT6dmxDmIHuXbBdjSJx5GaeQEZfqsQ0mibpRupJUdbSyg9bvopaa6+v5FKF9SKNtWcbY/FsBEcNOpCK+ijaPUOkWFdY/xHkLs2jSZkKN1nNlezk2r2cxkz8DUTSMefRUbdVcU11wC/goJU/0/6fzkZlNoJ/A9IzVyFJMU/Tn37OWQ3fBrlOPQhyfPzZKbzZLlPI1RrQplRPG7t5BB0UIW+O5HEuuhshJhBA5IGFpuuuOqGjiF/3SlcJhubcZVEzP8oQuveku5tRjiOVmoHQtzcloPIbRtEDHEFcukGkUpYAfxf5FxE030oyrgtvd+D0uXWp99vT/fYjzCKZ4EfJTOCmXQcMeRjzIwuuo+T5MSddihKj+VIOlkazwlDgMUJOkVyWTxTafUuR6vyGqpGlG0CQ8EeKEuCw6i2wqfRBNgGeQb4J0i/P4XE9Q40WQ8B/wfwd4FfR+CO6SQzF0UPYrgYsxhBrmAfeULfjrCG6AWZzKCjiAkeS/9HPR8nvtUJLFH0lzbTAGLWofR+zgjjQucsQraSVyOwxf50Z3iZBhEOME21VJ7Fn6WK3UunsB1Bq+8WpHd9z/1oQyrIiHsLsgM2pO+8H+IUWrl+xpGa/kwgv/9ouuZUeqZT6U6kfm1GxT52p9/YjS0lmV29zuK7DnKt6jeQJxOqY1Wn+kyDKE3vIEoGiplKbUmYhWIE6zhH8taiqmrvR7rVrk0ZlzcAVDa2h1xuB2YaXSD9fBPtVR71YJuWk/dBdpNFa0l95BL/u5FRaZczegBrUX5CA63MGBp3kqnRyW8j9zSirw6Tf5Cq99EqrS9+vhrZMQcR5nHBGMEPJT14NULg3o0GyRNZSoROcvAnGlEr0UQ/SY4GggZ0C1Il70OI36rw/SaUxAnVeMJuqiLbSSEWnWuRPTBN9RCvexFANIEmb0N65o3IRrC060UxjUhmvi5yvUSv+HJyjIu8MfXdksJjNUkO2g0wszy/YzPzPqtqISVC5NBlaKVbTHqPQit9FTu2DrgfieWHybUHtgN/Bw3oWvIGUK/uHcD/SnbjzqAYw5fJOQGgFTMQ3g8D/xNalVZDDeQ6rkvX96IV+9cQQ2wj+/LxXtb7Hts4MR1kFDIy5jKqwS1vuPFvzyKYHHJNykijqBbD95HKMl1QHAG0go6jAexv0aC6OIMxhTsQIzxLTj9bj4CdTU3udwVVZO9JZDN8BgFHG9L3d5DhYYMyQ7P0aT3yRLYWbS2NWb8myBVkXdWkB0mOETRpTmfrITOTDc7ZDPnpcM0xtGC+gwzfMrtqVlooRiijjceRLtyMfOsV4ZroK8eYQzQQexHn30yV+yMk3A59Hw3QHgQtfxDZLTuQqB5DdsBs4rQvtaOn+LzsR5y8F8kq6Uq04jcgI3UtqrlkRuiuuVdpS20J/8dxAk3+U+Ti3i6ls+SMAFV35ThKAllDLiINzTndnY7uVw+yhrvDNWPk7WvH0QBEEWqL3HsFXiXvhr4Vif77a54fcyYaxecTSMWcJTOOUUwzb4w2jiD00ZnMy5DuX0+OV+xkZkFxp8VFhjB1U10QJVbgEgGtMrpa0kJLhA40gWcRhw6jHUdr03Ue6Fa2QvwuircONFjPI7fuz1E+gfWpRfJKpIevRHbC30Zi/wpaRxq7qUot0Ip9ErmXg0gtWMTH9hnnP4FS2f4IQc+TaCHcQHV11gE+7aCKkeK1RmtNcw5kLaREiHDpNLIPnkaBm140OR3Fta3ImMF0eP8a2Zf/7zRXEyuR8XcDsvxBzDlCXrmH0v8xba009I6izaUHkW6/juZG7xRizAdRivlx8jkUm5BksOQ5RfXklmZj0Qh/YxyhnOgSyJozLUbOYhRJB1Bp2E+jQXVyZrP9CWXbSvz9DFIHZ8n6cRjZIpEGUHzjlvT+FbTr+Ivp2SdQfOA3yQhjVA+m11As5Cvp2esRI0Sc32N4FgWjniSjjhvIiS2ryLhF3K/pMH05F558q4H4Ko3saaqL4oLHGjyY7vA5tDoaCPBwLkDcU1A2OnbSlrdzEG5DxmcP0tVnkPifQNnSr5LPZLwHqYRJBO3+K6Sf70MS5YuIQe5HCGjMdzCdRkbfKbSiXbk11naI7R4n74AeTG14D1XVCFmU+zdHqWY4Q9WArTNmI8MOoMXwEtW9oTFW05IWy310eNRc6g0nkC1eG3lxQOMqcBjZKNkNyOq/C03I29K1y9HKHUKDeQdiDqfOd6d2PE0+OKw3/d2LDLu3kg3TKNHcnn6qR/HEzSrT5OykLUgNvIhslJupGoVxx1ZkIruZ7biNpsgc6xFDn0SRVG+06aLNXU+LlapmhK4brcK7yAPSxUxAxGQGMpOsQ4O7J30/gMR9uUKc79BB9Ywnh8O988hV0KbTvbuR+jqCGKocj25yfGCQmXsSCP93I7f0XvLE7kZb6G0wOq+wn6zerkeBq63F888gyWWPxaBZH5J6K8I4GJk0c19QiBmyzjN3b0RG2wepAjGtfh8neRi5fd9BRuIDaI9CXYW019O80zegHMZBtHoOpP+XI3XyUnqWQ7mQjcZBqjkUZXvjGK5DgFcXinZ+BmU7vxnlMTifcZwsxf5O6lOMMXQgdbEPMdOLiFm70TjuRAsiMtbNyBj+DLlIt6XWkkqEGFptIJ36etTJnem7k+RaP/aNB8kh6EnymY9j5P0CpN99FRXzfgMSs2fRZF6BJIeZsEEVKFpNDvocRJDzKBqoZ5F9cR3ZoIMMHa9hppdTxksgb4C5Kf1/GjHwdxGwtQGpoP7Uj6NoVW9M/X+JvG/SE3yWnD+5K43XanIco4OsZpeT6y6a2jYaFzr6OEWuWn4rikBGi/4IWinPoU7djCZ1R/r+HFIDL6DV8DTVsOoIqva+jCw61yHR+j+Si2NFyRBxgeOoyvkn0cCeQHjHdiS1SrLba8aK/W02yE6L60v3/3U0Wf878lxWksGw5ci93oPC5GvQwrkBGZgeu1HE4FZxN5FPuz9HtbBI22hipMXwGroRnPoOtAKWkRG5usSLKLYm0WQ/hZJGnyLHGYzff73mudPpeVeiQWmggXYS67J07+eQenk43DPug4ztOIdWoyVWXGmx7aXdMJ36+Tq0U3oE5UEcJec8mvoRszQQ869HkqQjPXMTeQ/mVen7u0J/JqiG692mOdNCMIIHwS6L3by3kY04fzeM9iG8iawaYkdsJJ5BRo+rrZTpbyWV/v8Z5DJOpjY4y3eaaqrYmvT9G6kGnc4iPfsqWoUbi3a6z7HfZqho49yMchi9He4pJCF2p+/Xo8XizTlTxXMcWvZuLsPbTn3rpOr61lVia4sWghEiQNSNJvv1aL/B8nCdM4lK8CdSF3m7usWcV23cuu5nDSBX8T7EgCeRmP0eCnoNkgEnr/rYplVIffn3Xt1TaOKckLqZKjwdg0x1u7r9Wo5Un+kGhKu8nPqzEqnQHeTT6peF+/j+g1Td0D0I6DqDGHl7utdeZuZ+tkXnywgl93kjxyqqu42nkb6fJp91bIqGmDEED4J/2xmuc8xhCg3AT5GPE96F9jI+ivTqLSjaaOqnepDmSiRqb05tmiQjfUPp+iGyeoiTXO6dgCrQVIcHnCCfJO8+9lGVeDG2UkejiNE/iRhiRRqH15ELbpraQXChpiPzodKndkj0U0hndyF37bvk8xq2Uc1lNOTqPAYneNbF1ctMqPvJVdJOoG3qT6f3G4vfeu/iS6E9G8hSwgCYjcRuZurgOMknU98csyivNTLaR47K2qvx9yOICQ+l9kf1Z3jZW/NPoKjmA8gjOZGuewJ5Fj1Uk22XLAxdcts4Ek8nkFE3kBo3mj67EYnhrdSHSs0IJ8gDUIeMRcMsbpVbheyTPeke66la+8Mofa4P+F2qoAxk3W/7Ja7q0oUEeTR/kO7x46lvkaIRWkYIQWL8ldSHQ2T8JT7T0U2Q4fz7KPZxgio9T06dNy1pPkIZ/DiVXvtrrl2NBt+TU05wDznreDUCXcoIY2kUvkw2pK5AbuA6pHNvpQoN+5p3k1enjbQYQIpGX4SDG6lvryE19KcIOXTuZQfaG+lEHCOSse2xz87I9oTX5RxGr2SUfLB6B2LWieI1L1qsWEMziilZMNMWWI4G8jT5bOTTVPVmGRR6gZxMOoQ8khvTb5ybUNIQSnKdQp6D9XqzrGG3cQxJmy+iiOousk7+I5QX+SvIz7dKi1LlFWZWU59CY7KJbACXZPuhQZYO/syFOc6LFoMRvLIcUOohW7JjSMeNI0vZhlJM8BhGhs+3ka1xhHpx14nE41eR9PgA2air25Dq33r1x2vMXGU0sRH+dxsbSA9/h6phth8ZcSNkpvLeiNcQE3yFmccNrUS2zMl0fZyTaCTbEB9K10yFNkUVFNvdNi0GI3iwPGGOuPUg//n/RKv27yMfuIEYJK6cVWglD1Gv98xgx9HqnERRR4vhSfL2Om9O9W9tSXeFzzzYsQ0eXPflXHp/JXKNb0SgV6RryK6vd2T9Hrmq/HFm1l9cm+55JH1f1waTxX/pDTT7v21aLNUQudIT14H061NI130cSQVPSEfxu2Z5+qUb6aylQ4hxXkSxhBMIjXs/2WXsZmafS4Mw3t/tMpYPkjgfQIy2A634HhSreA/5cPSzyHv5PJJaptifqdTHFeQ4QV8YA0uEc6l/j5A3x0DVXpoXA5iWykaIEgLyoRU3IN3oAEp81YnrZvfrQLGJQ2gFfglJkTcig3Fbm+20uPXkt8oN+FEUyPJ2OSOQpidSO/YVv4t7GibJxcINIQ+QcQoXGDlAjpEcqGnvedNSGosGW7xV7GGkAj5A1bKPoE2JIUSKBuQoGvTlSBcPpefESN4U8jBeRqpoLTnaOIBUUZmubrJ3cpKcZ7GKHNew3XA8fX8Y2QNfS585Fc14AOn9OvJubht+RlbjQjiRxutb4betxmbOtNQSwav7NRSFHEO6fX24zqthgrzhtNk9/Xc/Er93oM2v15ARwavTdeMI2/gN5I/fj4zSaSSW7yPvHShpH0p1ewp5Kj1ktWV9bZzf7T6a+mmvx1C8+9ODpKH7fii9rk7tjirECa8mM9R5qYNISykRIiDjxIx9VI/Uibp/PxK7tvLLTpux+pELuA1Byh8hT35JpT3gAZ5GOQNHyMkmq8gbeF9FB2tEQ2+uVJYH6CLXnL6WKphU4g3+3wDbQicdLzmOUEYQy7J7puMoG9gh6AHy5lSvLJBo3oySRH8Y+e9XUk+9KNK3CRlyQ6j/e5HYf5S8DX5Tuqejgg5Lg6TGFmS4tQPg9KTnxMqztoG+mZ5/G/C3kMHp6CLMLAMUk1JLTOW8aCkZwXrNK3wtgppjcMordBcCbiwOvZpKd6obTfw96MxlkyfNsK718yZm7pvsQoywD+UKnExtiippPQKgDiJUsj9d93j63mX1NqR+ua/96bNeJAH3IMlzMvX1cHqNIkYYSvcrK8xFb2bBJj/SUjFCCXgYSl5dtOE0crkeJ2c9l/eJ1EV2MyPZ6CtTzuvopfRqIGxgDfI07iRLq22o0koDTfiLyC00I3QjafOh9NsYSjZaOI6MvV9GwFNkNHsKkZp5S4tCS60aTD1ola2jWsBiAulp2w6DSH8uR9HCMio5hUT5o+mazUjdGGEs0bZp8sHeBxA8/QU0scMod2AncmujJzNIrq9IavPH0v2duv5uJJm6yCt6Eq3+02T9bnI/uqlKkVLqLQktJSPEznlDxlaqtZO6kJHmlXgrWomdqLby42SJYut8NxKvDyHd/UHkAWyjukfR0cxOxGj/N4KJj6Y2rEWTfzU5PtFsYq5AOZK3kINO2xFjfQJFAt2fsXCPk0j6GDI2SujnLLgR2C4ttY1gWkU+r3AZVQ/gKsQA+xAU/T40+X+cPhsN95lGlvwxcr3lDiQd1pB3GE2SK5sYcv4WOW9hG0IJd5DrN0foeZpqYmiDfGoK5IIcLwD/ntmNSNssBpO8D+KC0YWwEUCi1juS+skp2X3ImHNcfyPZUn49mugnyWceRpTO9AQ5D9GMUOrWFVQ32QwjlPDm0B4Hz6KBZkm1C+ERTyLX0tedoP1QcGyT0/dNde7yotKFUg19VDODYj6iS+IdTd9Pk1O86u7pHEavMpfTic/z+9NIcjxG3jXkDOst5Aqm4+TIqCn674dR2PkVZlLMuIrooBnK4WRLwT6kknpZ4smPdKGMRaie/VQCKGfR5HejiT6B/Pbn0cTFMKylwiQS67cji391utc0uZ+7UU7jd5DLGEV99NHrvI34vic9q44Ryqwp/9Yws6uZTCEmuBoZqGvIC6JkiEVnkAvFCFPk0+Sd3RNpFOUjeNfzQeR/O5YfGcFitBOpkjchZvDqdvAGtJL/mGphLe8QItyvzmiLn61DEPVJci3pGHYvjcwp6usXbESxlo9SLTBuI9NUt91uQelCSoQ44I7hm04j1M0RxQGquEIcVE9AP7IvNlN1x0qXrQxr7yQf9xNDzx0tfjeMdiSdQ4UxjoTr3Leu8Js6tQa5ONgdxeelB9EOHnJedCEYwYPqVTqCJID39Y0h2NXV1KaRJxFrKkRR6YkeQHbHRvIehAmqAziMEMgn0ncb0RayuxGqFyeyJEueBrkGw6soo9jwccQt7GmYrkv960JS5GWkQl4mH1p+OvV1A9UqLsepqo0FVxVLzQjm9F5yR59DuvZ1SA3sR1E+D+IpNHDnwu/LSJ51sOFkU1QLoEH+mXTPRnqeEc6onsoV6P89uX1IPWynKimsosqJWg/8LFr5U0jt/RvEBL+BFsHRdN/3ptfr0m8nEcN5z4WNzQWlpfYarLONtZuMKJ5CjPEMGlAnn3aH30a1EA2raSRJHkr/30WeXMc3liPUsJ22NqOYFLMR7ZN4HGEJo2jSliNE1N7DzcgW2Jreb0E1oHYhpjBdR1WVmSbIVVVma9+86ELZCKfIOv96NOGHyLUJTyMrejP5HMcD5EOxIOtgr5AzCIbeg5hpB7kewQQ5C+p8yGrNO5I2opV+OD3zz1BY+Rp0nsNN6Xe9VM96cvJJpHejWMVbkOQyEzmhN6qZSzIMHSWBfebbybuCVpN3946gwe1Fq2d1ev8yshnOkOHfvVQ3oI4hBjuWrrsLDep2cj89gVGlxIzrdvoSVU0/uULLZmTc7icfPBb3eXp39ctkaHsQMewtiAneRv0pNteh1LiHyWdNRTV03qpisRkhrqAJstv1w1TzBnrRhF1Bhl3HEIP0oWjdQ2jg3osm8rfI7mS5a+oQOojj66g283Xpc+vZ2O+FErOjSCXcQbWaiakfxRn+Hcp+3ofUx88iz2UD9TuuJ9Gi+BU0Br+KEE3HXBbEZrjQ7iPkFbqK5gUxt6LVNYVWzQpkYD6CBtT7CWMSyHPp+sNkH91u4VxEa8yssn0zgla3N5ccQbp+P7nY5zj5QHB7Sa+h3VEvp/sNINd1e3pvbMXzEqXpotJiM4I7YZHqJNMpZBWvQZMy206dXiRCnQ9wDfD30Ir/NXJZXqhmAi1DIvgM+Ug8B5HaYQYbhvYMTqGQ91fTX4NJE2SJcB+yeZandk8xE7swuW6CqTNcO5l+342CWf829XcvOXK5YB7EUkiEGAc4i1bNt5m5fbv0kyfJiFoPCjpNkauX3Jg+/13yYLjm0QTZ3dyFPIVrqW4Xa5ciI4wioOuPEdJZ0jCSCMPk/QkxzjCMbIFvpf5fRa7x3MVM6QMaO6ezGxG1TXXJZTFDdfAHmLkLuS5Q5FW7mnzkz1C4Zjz8dhqpjGvR4D6LPJBvko/q3Vo8o0H7riKIEZ6kWv4m0hXISL0OMYKZ2cy9GdWG3o0MxhUIx4iVTupArWlmnnm1oC7khQCUvGuoTlzGzsXvXQzCCSZ+HaW6SdbkCTyFDLQnyVVPhs6j/d6zMI4mbzmaMO9b9GZWh7inyGPcSNdfT86yHqNaV6oOxILM4IcQk58J1yyIaljKjJi46qPL0yjeN/ut0Uijh96+FpngFEo2sYvVhQZtD/I8nkvvo6E620CWcLahbqszRxKhuoHF7a67jw3OUZrbR3FM1iLVuLH4bsFiEEspEeJqjlVDOpgp6srJsQ9u78IVSHqRTeByv2epZjA532A3ebI2k920ue4RmES63cwXU8yvRx6A099j0Ml9mk7f7Ua7oDoRDnEVM0Phto+mUx/vTc97CHkdp6mO4XlJhqUClOJfqG5Dg5lSIXobDZSP8HR6fxN51/MqlHC6P73KPABP3Ag5d+BdVM94bsdOME1RtfLd/tWoguoPIdfRGU6ezLiC4wbZDjJa2iDnMJqJpsiJM3chQ3QZ2l39TOivE2PnzQxLJRGm0aruQeLtbmTAecX0Um88mgaY6S41yDWIjwN/SHV/pbfj258/hdRDmfM4G7ldDbQy70cq6uX02TZUMvCj5NS4uA+D4v+O1J+N5DxNyLGQkmwkLkfG6AjCLY4gm2FBMIbFZIS6kOkOFHz5EBl7d4q5J9+ZPJEGkcU/Rh6sqfT5W9Gkf5F8sFUf9ZtEzRztkle11dpWlFX9MMqCHgN+kuopNdT0ocxn2ITOnIbmO7McXY2Q9gQydjejhTRK3rJnyTYvqbBYjBChZcjnKr4V6cR1KNdgjGwvrEzXDZIBmmNkH7sfMc9yMoM5ZewOVPjaIesToS1Okd+OUtjWUt36PhvZNZ1Kz74pPfcT5C15U0hnd1Pdp1Hex7QWSRZLh8nU5sNopR9Dqsy5lMvImdr7EMDk4iIL4jksJiN0kxnhauAXUBrZ8whQsdU8hphgKzkG7yql30Zh3U1o4FxnyPrWNIw2nDRQlbNIEwiJ/LsI099CrmhS5i+0S5YsB4DfRpPzN8lHIPv+zWwPJ9k62HUaAVQPpNdBZEesQBKghxzmNgzt50RGuChthEbx/2nEBJ9CnT1HXmkrkP57Elnfq9L1NhiNLkZ97cibxefdZHtgNxq0V8iMdme6N1T3Rs6FbPWfIO/TfCo946Ph/sYP6hjBbY+Sw2rMY9aPxuAkee8F5Kp0lpheaBet12AL2PQ88I/QAOxC4hty6jnkjSk3o0m9h1y+1nsl466gmK3Umb5/JxLdL6O8gE8iMXoWSRZPVLME1WYYgMk2TDnJK5hp7NaRGSkyQSPd7yak999Ljr5+CwWpXDfhjtTPF9FiOkBWcVNchBIhGokdyKp/JL0fRhDsUTJDgJiilwy7bkeitp3nROBlLQoD96LVuhuJVVdni5NYGlh1WEY5qRHzsApcQxXcKnMe3MYuMhPsT383IxugrAb3fHqtT78bTn0bStfW5W/Om5YyHwHU0b+JOvdnqED1JOrYThRivge5ZMNkrL4ZWbV4oOMkX4OCTV8gG6OxqklkAt8nuq2N4n0dOTg2gZjMfr2loaWEGcMez2Hgv6bv/xozYe8DqIr7V9K1HchueDL14SQKaZvOSxrA0uEIdsM2kjOSXEHMA7QZgSbvrPm9D/Qw+LIKGX1l8CrSJuSuutaB0Uioultm1lYeRKtB9kpfQ8YEyn0akXahCf4Tcnm9OxHItSJc8xlyIS57LvNpX1u0VPkIXjkvok2iPUhU22A8l94fICNpkfahHUqPp3vtRFG8G2lOvYjpephZfaxUDZHslkX/vS4WUkZKB1q0xfQawh++Sp7kX0cu9V9HLjBoPOL9ZmOE86alykcAdcRh3JIsMc6gwNCydK1RMxt+jsefQoeGnUEDepQM4kwiibGRPNF14BLkyRxBCR+vpOeuQHaMax+6jZHi/Y6nNjpZ1baIkU1LiEeRuxmTZ0YQ4rks9aeXXMjTTOzxcZvjAlsQupCpapGWoYnrR6vead7H0vcnyLuJIMcfngB+BzGXs48ayD74CHk/QOklxKjdSTTw/wXlMEwgW+Z+dFbUzeRDwU22/k37UI6kw+ueoCmqG3MOU2WCSL+LmKk39fswGVKv22G9YEwAFyYfIRp0Nq6m0Mp4Gg3C95iZAbSCbHH3o8k7gyawLLPzNTRZp5GYXU9V1JtpTiB9/V+Q8WZ6AuUxnED4xjZm2hB2YxvkUnrt0BtTe0bRBC8jFxcvpWVUYYtKS80IthWgqmOPo3y876CJO8FM8o6kcTSIn6C6P6Kkz5MBpuXMZASQf/7Z9CrpeeRx/AgzK7ca4DJ66vyE2ehalFVthPU4YrRDyHh8kOrxBj+wjAD1cOg41R3KkK38LiSqX4/crP1IWhxK121EutwSo5t8IMYz6Zpyc4uf3YliG9cjSRTDut6t1E81jAw5vG2RvRzZJWvJ2UlnEEOPkfcurqZaLNOua2f6/TBSVWdYgNL7c6GLxUaoo3EyFHsl8hD6yOlpoMl/G8oxuJbswu1HBTJfIReyimS9vRH4CZT08RiyEcYQincXkgTbyNlIcWNqzH0YQIbiDyH0bwCplq8hNXcaTe4u4J8jhjhF3kc5Tg42GVo/7/jBXOhiYYSYxtZB9SwCh6kNrBwhF8sYRgjkrUhiOH/wMBrgXnJ5/GhwGTzyXsgb0IR/H6mmG5D4NpWrczUCvibJOQHOntqJpMzr02dPk2smHEeeQ7u0JEwAFw8jWETWfX4OrSRnGEWxaev9NWRfvJj+PoUwCSeheOIjle7gtUhfTzHzEHMbl27TVoRjbEeG5m608lciNfM2JK22IKZ1an25I+uioYuFEaA591sfHy8+d0bPleRcvi+jCTkVrrseuYJryGlgDj9H49WBrfjc6XCt1YvzEm5H0udPybWlH0UbeG5COReGteMzYlZzHcy9ZFIg0lJmMS8UeXUasr4X6fSn0EREJliH8iB+DkHY4+TJ7Qj3iR6FyZ+X+wuid7AiXWeIuhuppb3p+0GkZryjyzGJiZrXBWMCuLgkQiuy/eA9hK5LeAZ5FENo0q0CViHs/m7gw+S0uCiWY3QxWvD+rEwVj6s2vrrJzOFkEgNLzqk8hFxRG7mOVNZB1xeELhVGiPZD9ABOptcGBNQ8gDyGK9GZzPdQrUvQTfWoYb884c1yCswEjjRaKnlDi+kssh+2p/erkL0wjUCqOka4KOhSYQTIOt06egty8UDqwBPTQN7C3eRElEOor33pt3WJI82SSazHLf5jZHETSsY1MroZMYKTStcjpnwnipW8xgLvR1goulQYwUEX1064Gu0juAcN9Asoi7lMJgUN9CsI3FmFDLm6MyLqyMZkNBYjrUEZ2feTC4PuQul4K5H9shkxxK3kRJkolfycC0qXCiNANcljCK14h6FHULDqFFITd5OrqxuXcJWRg+S9An3kNDOvzpizEMPRJ1AQaxSNm/MqnOswidTUN1NbliPM4z4yyhgjsRcVXUqMEFeNB90Urfm3AD9GLlzlRNN+NCHekt6BJMutiLEc8zcEHHMLGwgl/BSa5CEEOF2FmONlJPaPIhvFUdO9KKGmAwW3DlI9muiysXieVKaQGdOHfLj342j17qYazt6HVEUHMjC3k/EDr1R7J1Noop9ENRE+RQ6Hv4LU0l6UQ1E3oUfJZ1DvIaur8042XWi6lBghGnN9SD+DJMOT5IjlHhSZ3IMm7Qwzz1kcJecuvgultEE2Rq0qjqGtdJ9BVn/MiXgOMYErxZe0CRmJ70FS4rvkZF1jGJcZYR4U9eppZHidRUjid8lRyHEkhp9mdnopvW4hRxlBDOJyfZ9D4WHQ5LkSindpQd7hZBxjM0pq+UtI6nybagp7u2HrJaNLhRHKjKADwH9GE/IcmpA3IGZ4hWqafCs6iRhpO3I1l6GJPIU8ka8jL8BkKVIaexFcGiaf73R7uGdZK+miokuFEaC6go4hd9GW+ACCcifQJJ5DK9zh5pj86dXYiRjoURRsuoGcn9iPvIJVZBgacq6DcxO8ZW0svXrRiTMfR8xg2kGOTRwNfbmo1MMPCg0jT2EdM2MHMcRtcKifvEH2Q0iPN4rXV8mHehmwiqvZexhNm1DtgvI+00iCfYgcd4AlKL/fLl1KEqGkGDAqM5y8XwC0CssCGp6gKWQ4egPqLeQzIvrJYewYITTFvZeD5LyIDmRYuppKB7JpjoXfXnQ4wkXBjedBXpENqrmLq9GkgjwK2wyePMhp7qDJvwat1tXkyiSHkVRwWpxzFM2EVj23oAjnWiQRHiMnwjjiOY6Ar6Phu4tGNVzqEsET20E+lKvB7CI35gJ0oYl5Jny/ilx/qa5UTqS4uo8gV/PFNtp+0YBJcOlLhBgujtG8HnI531Gq5e3LwZ/vqowGqFXDNMp7jKpoXfob090vGklgutQZYaHIQa0yX3K+E+YIZdzhfBDZK2aey4xwkdJC7iGwV9BFjnSe4yKDlSP9oDKC3USYuy7uCH/b/a0xhQ4WuEbyZbr0KDLfZbpMM+gyg1ymy3SZLtNlukyX6TJdpst0mS7TZfpBof+/+bcXu0+/pMUxIl3KYej5kPMIyuqqF5rKbKZm9SIWjS6GQThf6ij+tqJLKQYwm/RaUOlxqUsE5yOUu5ojxVV/rub7i5VibYaYVeX3TrVbkF3Vl4JEaLUy5rrCO1GJHJfGiSX//awy0bV8fqtBr/uu3E8Zz2aIn59B+QonqBb7aIdaHTnQFpNc7BLBqWRxcuIAurJpu7QZ1U3wSTFjVFeew8nxmQ4vzxbWLj8rr3PSyzh5Jfu5Y2hn1tOoBtTj1NearKNuquV4YqJtPEVv1ptcLNRR83+5saWOfNbTanIau3ck9ZJ3KoO2r/8NLl5J+BxKfP0e+bBSyGlxPttyDKXgHUFSpNUYxX2iTaXExTIgzXS9awu1op3Au1Fl88Fwv1Voa3osbLGW1iX0TSeReD5FLnoRDxlzMdC4aSYmzNo78VY492MtOYexFfnZMaPJVexHUGr846i67EOz3CsegWS1NCNT6kIwQp3Ob6Xr16BaBy6jO0AW2evQHsN3owoqJZ1GE+n7n0Xp5DGZdTr8dY3GYywcI7iqmhnhOrSzKqo5X98XXr3kReGJ20DeQzmC9mV+DqXbW9WcS/0+nD5vpjor87DUjOABK/cXtNL1H0ETfTVKBl1Jnow+xAx1xtJDqIDVk2QR60LddaLUNRF8Eosnz+c/m2Gi1Ip9KMeyM1xv47AXMXQfVUaAamU2/4W8l6KBznv6hfCMSXLpYJ9KcxrtDf08YpJna/rqAiB/YfcshY0QB6ksXRupH3H8BtTIXlSI4uNoa3mkE+TK67vQRMcNLj786gtUt7Jf6rQXVXi5iXxg+iB5d9YgYrTXI8N4C9rIO4IY5TS5XsRYvPFiSwSLPOuoVn78TsTx9yNmWIE6e0Vx3RfQeVDPIVFv/evNqaAOH6H90vmXCnUjybiKPK595OLiN6Dxu4N8kKon3Yei/A6qRj9Z3nihqZQALihpui410swxgCb77cA7yKXpXkPVRg6QRfZ+4I/Qah+lPbKuhdkh5ejyNYrPI5Wp7+0uqDpcYjYqAbHnWlw7nL5/Gi2sdYhRBsgSYgpJ2pfIHkhjoSWCjTj73t73Z1qPzn98Q7huDWIM6/oRtOX9U+Qznkj3Osvc6h+4TXPt52IGfc5nzNsB0OyZrCMbqzaq70VM4GKlBrHGF4oRPNhlQzvQUTje5HE7+cgb0xE0wWfQBD+KRNeDNKcOZodg446lHxSKxjbMDVzbiWpCvptshy1H+MuCqQavblvZpnXA30LMAKpGFpnge8BvIePOuv4wKmDVihrkc5FbXXNR7io6D7Jn0+y7VvQUshceItsXNwF/Bbj9fCRChHxjI3aQbYDbgX9Btez90+QT3R8E/g31oJH98Ljaf1BX+kKQ5yOqZshjVictliFGeNN8JYJFlGsS2hvoR37/O9JD1lBlgpPAv0Z4ug+6boYcNts69oO40heCXM6nNNZb7bc8g7bxf2OuEqGZLTCEjJA7gF8kB3VA1UMcQHkS+MdUffsyaNJueLXMQ5hrfL4uqli+X0iGa8donc8zm0nmZmQDsoNQ+2EuEiFiAtFn70Ylb/8qYoQd4Tcngd9AZepIvyt9+7jyW7lssR1+GeWDmSHedvviZ/k3sSROeYLsfMnPa5Yz4Ta4Olu7zBCNx1ZgXaTa87bbZQRzXMQErkV+640I+fuR9PmzaLIbSBp8imp9IwdibPjMdbDjpM23VmHZl8WkOHYLfd9y8lcgHCYW5ziUnj+ExnsfVWDvKmBNO4wQt3z7oWvQmUZv9o3SQ76Ejrx9kWw7HK+5X/w/RtcuRooxhfn81gd7LGT/fN+Sua5FZ0y/DbX5S+g8ySkkrU+jM6gslVcDPwzc2YoRLG78GkCA0DCCMX8SuYLHyPHzB4A/oPXAOagzH4p5Br0Ial2dPj9OPi5vvKYNsdTNMoS0rSUni5wln/fo09teK9raLlNEW8qTtQmNXQ8z7RFfexyBaGfC52VyS7xvJ3IBV6Z27qBaQdaL2OpmJTqZ/hgavxtQyb+dzfSVdU9MDNmCkKn3IUmwDQ36P0Sl6UdDR+ZDsWJ5pDgY3YgZr0Dldu9ChS27gIcRIvkU+Vxl/9b98aReA/wU8m6mkTu7FzHIteRDuz6PoFiv6HaNMk+AmWAA4SnvQa612xQnbAQdTvb7KFsJcgg7XtdDRluvAn4VVXV7FlV0cyGvDmSkH07XDyJmfDuqLL+RDO+vrJMIpe7pSg+8D9UW/lD6/Ek0UP+Basl8h1hBq2sbueKZJ8fqIULGUXTWrbz42TLkmbwPIWYgDt9LVktQrXkcmd6/3xk+O4QGxkW4bBQfJ5fXi5PXjKI341Po7kBnS721yW9Ak//tJvcq7+ui5O9D8zGY2rgfqYM6OoLG+lbU/xvIuQ0TJSMYkIiAzVWIkz+SOgQqev2bCA4+yUwyE12PzkK+noxvd5Ih5/2o+vkXU0diuTxb/35vEXeMfIxexCgs/lyryP0xA0VGO4VU2e1oomBmlPNOxAi7yIwArRkhimKQFP0pBOtua/G7k8if/xxVw9p9iv2fTG39ALIHBlGhrj9A+EwrOo2M992IMd+FJENnZARznFWBD7C8F/hRZICARPDvoAn0Cl9BDjBFXdyDdLGLX5Z0B9l9fJAcTGpmuzTQ5BxCovC7aFDOpf9fQINaJ8JjNtExJEa70YBcSa6zPI4kg/Xp/Qjy3kNm8NjHkqwSfKTxm8m4io8nto73gngWhda/Tq4TXaKnTlCZTO17C5JoDYTWfg3ZNF2p7WPkAuKOzZxL/diDJMQ4WuDDHvDIcSBRfgc66/h+8vG4x5AqiPHsBlrpdSvlFXSoVQNhDSV1kFHIw0gyuNMltuBytl1oRX8NifH703dfR8xwhqxbI6ZgJu1Ov38k/X8fYngvhD5yEuw64P3pnn+ITmppUD3ou65PpjGqLq6fb7JonkaT6Gs96R6DEozqIUsyT/KKcJ1Po4sSpTTQn0DjfQ+BEWIHupD1+Q6kf25GnPw0UgmfRdzUhSYwHozREf7vRJP7ydSINem+EZJ29Ose4Pn0+dfD93XGUm965mFULXUsfb6HXO+4t/gdVEWsy+HuJlvonthoJPem/u8B/jvZ+KtLjYtRwF5k1L6J6nGA0T6KYBhk6QrVo4PjfTvRhG9Fq36SDIrZUzITRM/EfXPO5bnU72fSa7jMH3Rq+L3Iurw23fRB4PdQ5qx12BQy9qL48gOjlb4XFb0+TT4exxPqZw8i9TOExLufMUA+PT0+w9QbOlt3mmsdxd/HULalh091i9JxmOqKrMtZ9ORZh78f+Bg50QbaKw0c/5pxrEp6ERPcQs5SguqpdpD3ZUyFl+8bM8NPoIV30ji/kx+7kEv2AaTbQNjAJ1BmkLmsH63EVvn05tQJcuawgZBlZFV0Fk34lcio+gZyo54jZyFZr0bj0avDYnqguK4V+fc+sdUT2UseXK+qBlIRd6KV9BpVkR2lFen9WqTDdyARPI2MxcF0TWlfxCzouraXn/m4AI/FOqTiViJ1fJzq3ETJYxXZkfrzTeDFUmcNISa4L71/BUkCn0HgRsVYQzMqgZD4mb2CaaqreiMKWv0C1RNc4zkJnpwystZunMH38O9Nk1R3Fzkw04km8SeBj6KkDj+nDPfaz1+JJv17wC8Bv4JUa9ThpdqqszniZ52IOfemVwTNrgb+HvBPkCcwVNwngnAxajyCpPVXrQ+dFv4eJBH6ETDzBcQEx9INBqjaBO1QJ5IAnnBnHK8li/NJxJ0rUE7jEHKFvoTct1PUZyXVDWa71EhtGiQbmy8isOk6qjunliF1OYLcPNsKho9Nxl8OIhW3P13fj3ZYmWz4xrY0G1Nb/fZGRpHRahXWQJLtJhT3sTfyAvJ29iGp2+zek+7IOBLLHwZ+Ov3/PPBryDK3D11nE7RDFl92lZ5ODbwNGVIehHg66zCSCjtR2PrV1OkBZg7Y+WD4A2jCTyLJ97XUph9HK2sDmfF60vvSwK5zVV9F0sDG62ryoaOmutXfjKKRCVoYPl3Obrs3/tyP0tlPI+b+j6ktdff8i3iFJcIKdBqZT1Y9jjwEw5Ur0UqebR9iHdkS70+NfgQZnfuQHXIb1cLV48gQuh4N4CPIxz6IRHc0CjvILlgrI6xsj8kbRM4iVM9W9FakHuNWMZD0uA4tjjKppoHG6SrETN3Iu7KrVzJCpPJIoNlAq3NoLOICs3s4TFarw6l/g4gxPN9HEHT+F5LNxmI8R9EPiyt0PgwQyRswRtFJrJ9HBuGTwD8lh03HqR6LN4xE6iDKbfQ+hkierHYYoVy5pxCYU0oV6+D4uy5kw3wgvf8aWjAW3SC18jOIWb6DmDj686Y6XGAN2YCui21EW8gbVY6SjywyJB53MG0GfgJFGMfJ0uwBJPGPp/e9Bi4iJrAXWZL2Drz9ay76tyRDr+dQUOrV9DqLJMK9SAIY5/fg9SNJNUYWt3vJOIO52yLS1G5bbWB2I+njPIkRtGI2oXHxRKxMbR1FKm4kPG8KTeZH03XPkFHO6KbXMWxPev4AYs46dRc/O4mYrI+8l/I6stRxjmIfMnS3FfcaQNL+ETQf58wha9PNzqJk0gepRhHPlxHqoF6QMfUvkFj+Z0gCNMgupel24JdRbOPXyZs8GogxJqn60a1QvzgRKxBW0kUVjTyGDNVlaA/GinQ/D+xtaMz2UfXToyR9jMyk3o1k160kq4blqR+le1oak8dRNvK30m92ksfPvyP1pw5fuQ55GY8gaOCxbqTTbkkdO4UOs/Khl56M82ECk90ruzB2h3alju1Ehs51ZMkwjqTBSoTXr0RG3RPp+xPkI3zrBriOIiP0IXEfg20daMV/Bamkm5gJCw8iZo0RWuMY30KS9TFyuNgSsYt6sjHYKj8kzsEY8hxML6PxuwON3Sqq7reDVWbalcge3Jj6cWU38JeRuFuDXI44oAvBAJGi/z5F9ai+X0N6NXK2Qa7YobVUaQua0GiMRWt+tvbY/ono2wnkX69FiOf64ncxTwM0dlen6z6NpNT+8P04VYlVMq1XvCVvO22PdBhtHNqIFvW7ELJpsu1hnMM0hFIL7u9GhsR2csKDQ7znayC2IneyF62kUaqS4b7Upj5yBpFF5JvQCphADLyFHN42tetBxLyLElyaTG16AunvQbLVvQzlFjSQeliNbJk1yAj+PlppntBR8hnUK8mATtmOdjO3ogTpIm9wfQ7FRcbSPa9Mz1tNlZltg/WSdqB3UzXSLIrP1yZol+IkQ+bsbwH/AK0yG4J9qGMfQ0GqcVJ2DWKMeCxfuxT98zrmOYwylTrQxK8jI40/j9zf305tuw1Nyp8gGDqu6hGkj69EDOPxNlkyxUBTK4DMEiRKNNMBlHPwTbJqew85oQg0x5W4h63lGHhpF6ZdCHIwxfGHUcTVp1GcfCuSThZntmmuKu5zgvnnQdaRvYcx5CauRpk9dnOd4bORHD6+GU1CDJ97oO02X5l+55hDpDL/oB2KORae2AmyVwZyM50bcT2ywVaEe0wBU3Yf5wrKLBT5edNUCzcY4DHca2rmfnU1+Xy+ZLvkHDl6eip8770Bg6iQhxfPd5kZBQT15xnUn1FmUgczPZq5kG2WOiniQ0m/g9RqtMHcxo5u5IbchLjVVTiWkiwGnZXr5z+EOvh2siHWGa6dQCvTenIhGSEGkiaQinDU0d7OGDkbegwlrjyI7JzogXSiSTqDgnjNioUY3JsvRZcz7n+cRkjoIaRCr0EqbRWyaYZJgNIDiGPXI0ZoN66/kGROdsNPIA5+BTX+nShbyqLZnW4Vul2INpkcSjdI40E2w+xDCThfTm03hj9N1evxweElxcmLz55P32w/eIyiujmGck0/jVTdexBT9HYjnbyd7M61648vFrkjJ1HbelD73sLMrN7FUmV2cyFLqTiJXeGaScSs3yVvHDH+EldpmZFU0mzfz4WiinDUtg+pt5fI1VLeQILs/z8pBj8+MntQXQAAAABJRU5ErkJggg==";
+
+    // Indian Rupee currency to words generator (e.g., "Rupees Four Thousand Six Hundred and Eighty Only")
+    function numberToWordsIndian(num) {
+      const n = Math.round(num);
+      if (n === 0) return 'Rupees Zero Only';
+
+      const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+        'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+      const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+      function inWords(val) {
+        if (val < 20) return a[val];
+        const digit = val % 10;
+        return b[Math.floor(val / 10)] + (digit ? ' ' + a[digit] : '');
+      }
+
+      let words = '';
+      const crore = Math.floor(n / 10000000);
+      let rem = n % 10000000;
+      const lakh = Math.floor(rem / 100000);
+      rem = rem % 100000;
+      const thousand = Math.floor(rem / 1000);
+      rem = rem % 1000;
+      const hundred = Math.floor(rem / 100);
+      rem = rem % 100;
+
+      if (crore > 0) words += inWords(crore) + ' Crore ';
+      if (lakh > 0) words += inWords(lakh) + ' Lakh ';
+      if (thousand > 0) words += inWords(thousand) + ' Thousand ';
+      if (hundred > 0) words += inWords(hundred) + ' Hundred ';
+      if (rem > 0) {
+        if (words !== '') words += 'and ';
+        words += inWords(rem) + ' ';
+      }
+
+      return 'Rupees ' + words.trim() + ' Only';
+    }
+
+    // Formats cycle end date as specified: 15/MM/YYYY for H1, and 30/MM/YYYY or 31/MM/YYYY (or 28/29 for Feb) for H2
+    function getCycleFormattedEndDate(year, month, half) {
+      const y = parseInt(year, 10);
+      const m = parseInt(month, 10);
+      const mStr = String(m).padStart(2, '0');
+      if (half === 'H1') {
+        return `15/${mStr}/${y}`;
+      }
+      // Last day of month for H2 or full
+      const lastDay = new Date(y, m, 0).getDate();
+      return `${String(lastDay).padStart(2, '0')}/${mStr}/${y}`;
+    }
+
+    // Dynamic Cycle & Print State
+    let printState = {
+      isCurrentCycle: true,
+      activeCycleId: null,
+      startDate: null,
+      endDate: null,
+      displayName: null,
+      cycleDate: null,
+      selectedDealerId: 'ALL',
+      printUntakenOnly: true
+    };
+
+    function getCurrentCycleInfo() {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = now.getDate();
+      const half = day <= 15 ? 'H1' : 'H2';
+      const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+      const startDay = half === 'H1' ? '01' : '16';
+      const endDay = half === 'H1' ? '15' : String(lastDay).padStart(2, '0');
+      const cycleId = `${year}-${month}-${half}`;
+      const startDate = `${year}-${month}-${startDay}`;
+      const endDate = `${year}-${month}-${endDay}`;
+      const display = `${half === 'H1' ? '1st Half Cycle' : '2nd Half Cycle'} (${startDay}-${month}-${year} to ${endDay}-${month}-${year})`;
+      const cycleDate = getCycleFormattedEndDate(year, month, half);
+      return { year, month, half, cycleId, startDate, endDate, display, cycleDate };
+    }
+
+    function getTakenBills(cycleId) {
+      if (!cycleId) return [];
+      try {
+        const raw = localStorage.getItem('nms_taken_bills_' + cycleId);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function markBillsAsTaken(cycleId, dealerNames) {
+      if (!cycleId || !dealerNames || !dealerNames.length) return;
+      const taken = getTakenBills(cycleId);
+      let changed = false;
+      dealerNames.forEach(name => {
+        const upper = (name || '').toUpperCase().trim();
+        if (upper && !taken.includes(upper)) {
+          taken.push(upper);
+          changed = true;
+        }
+      });
+      if (changed) {
+        localStorage.setItem('nms_taken_bills_' + cycleId, JSON.stringify(taken));
+      }
+    }
+
+    function toggleDealerTaken(cycleId, dealerName) {
+      if (!cycleId || !dealerName) return;
+      let taken = getTakenBills(cycleId);
+      const upper = dealerName.toUpperCase().trim();
+      if (taken.includes(upper)) {
+        taken = taken.filter(x => x !== upper);
+      } else {
+        taken.push(upper);
+      }
+      localStorage.setItem('nms_taken_bills_' + cycleId, JSON.stringify(taken));
+      loadCyclePrintPreview(false);
+    }
+
+    function resetCurrentCycleTaken() {
+      const name = printState.displayName || 'the active cycle';
+      if (confirm(`Reset all printed / taken bill records for ${name}?\n\nThis will restore all dealers so they can be reprinted.`)) {
+        localStorage.removeItem('nms_taken_bills_' + printState.activeCycleId);
+        loadCyclePrintPreview(false);
+      }
+    }
+
+    function onToggleUntakenMode(e) {
+      printState.printUntakenOnly = e.target.checked;
+      loadCyclePrintPreview(false);
+    }
+
+    function loadHistoricalCycle() {
+      const mInput = document.getElementById('historical-cycle-month');
+      const monthVal = mInput ? mInput.value : '2026-10';
+      const halfEl = document.querySelector('input[name="historical-cycle-half"]:checked');
+      const cycleHalf = halfEl ? halfEl.value : 'H1';
+
+      const [yStr, mStr] = monthVal.split('-');
+      const y = parseInt(yStr, 10);
+      const m = parseInt(mStr, 10);
+      const lastDay = new Date(y, m, 0).getDate();
+
+      let startDate, endDate, cycleDisplayName, cycleId, cycleDate;
+      if (cycleHalf === 'H1') {
+        startDate = `${monthVal}-01`;
+        endDate = `${monthVal}-15`;
+        cycleDisplayName = `1st Half Cycle (01-${mStr}-${yStr} to 15-${mStr}-${yStr})`;
+        cycleId = `${yStr}-${mStr}-H1`;
+        cycleDate = `15/${mStr}/${yStr}`;
+      } else if (cycleHalf === 'H2') {
+        startDate = `${monthVal}-16`;
+        endDate = `${monthVal}-${String(lastDay).padStart(2, '0')}`;
+        cycleDisplayName = `2nd Half Cycle (16-${mStr}-${yStr} to ${lastDay}-${mStr}-${yStr})`;
+        cycleId = `${yStr}-${mStr}-H2`;
+        cycleDate = `${String(lastDay).padStart(2, '0')}/${mStr}/${yStr}`;
+      } else {
+        startDate = `${monthVal}-01`;
+        endDate = `${monthVal}-${String(lastDay).padStart(2, '0')}`;
+        cycleDisplayName = `Full Month Billing (${monthVal})`;
+        cycleId = `${yStr}-${mStr}-FULL`;
+        cycleDate = `${String(lastDay).padStart(2, '0')}/${mStr}/${yStr}`;
+      }
+
+      printState.isCurrentCycle = false;
+      printState.activeCycleId = cycleId;
+      printState.startDate = startDate;
+      printState.endDate = endDate;
+      printState.displayName = cycleDisplayName;
+      printState.cycleDate = cycleDate;
+
+      const pill = document.getElementById('cycle-mode-pill');
+      if (pill) {
+        pill.textContent = `⚠️ Historical Cycle (${mStr}/${yStr} ${cycleHalf})`;
+        pill.style.background = '#fef3c7';
+        pill.style.color = '#92400e';
+        pill.style.borderColor = '#fcd34d';
+      }
+      const backBtn = document.getElementById('historical-return-btn-wrapper');
+      if (backBtn) backBtn.style.display = 'inline-block';
+
+      const acc = document.getElementById('older-cycles-accordion');
+      if (acc) acc.open = false;
+
+      loadCyclePrintPreview(false);
+    }
+
+    function restoreCurrentCycleView() {
+      printState.isCurrentCycle = true;
+      const curr = getCurrentCycleInfo();
+      printState.activeCycleId = curr.cycleId;
+      printState.startDate = curr.startDate;
+      printState.endDate = curr.endDate;
+      printState.displayName = curr.display;
+      printState.cycleDate = curr.cycleDate;
+
+      const pill = document.getElementById('cycle-mode-pill');
+      if (pill) {
+        pill.textContent = '🟢 Current Active Cycle';
+        pill.style.background = '#ecfdf5';
+        pill.style.color = '#047857';
+        pill.style.borderColor = '#86efac';
+      }
+      const backBtn = document.getElementById('historical-return-btn-wrapper');
+      if (backBtn) backBtn.style.display = 'none';
+
+      loadCyclePrintPreview(false);
+    }
+
+    function downloadCurrentCycleCSV() {
+      const curr = getCurrentCycleInfo();
+      window.location.href = `/api/monthly-bill/csv?month=${curr.year}-${curr.month}`;
+    }
+
+    function downloadHistoricalCSV() {
+      const mInput = document.getElementById('historical-cycle-month');
+      const mVal = mInput ? mInput.value : '2026-10';
+      window.location.href = `/api/monthly-bill/csv?month=${mVal}`;
+    }
+
+    function populateDealerPrintDropdown() {
+      const select = document.getElementById('print-dealer-id');
+      if (!select) return;
+      const prevVal = select.value || 'ALL';
+      select.innerHTML = '<option value="ALL">✨ ALL DEALERS (A–Z Sequential, 1 per dealer)</option>';
+      const sorted = [...dealerList].sort((a, b) => (a.dealer_name || '').localeCompare(b.dealer_name || ''));
+      sorted.forEach(d => {
+        select.appendChild(new Option(`${d.dealer_name} (${d.location || 'Hosur'})`, d.dealer_id));
+      });
+      if (select.querySelector(`option[value="${prevVal}"]`)) {
+        select.value = prevVal;
+      }
+    }
+
+    function onPrintFilterChanged() {
+      loadCyclePrintPreview(false);
+    }
+
+    async function printActiveCycleBills() {
+      await loadCyclePrintPreview(true);
+    }
+
+    async function printAllDealersCycle() {
+      await loadCyclePrintPreview(true);
+    }
+
+    async function printAllFromSections() {
+      restoreCurrentCycleView();
+      const select = document.getElementById('print-dealer-id');
+      if (select) select.value = 'ALL';
+      switchTab('tab-print');
+      await loadCyclePrintPreview(true);
+    }
+
+    function printSingleDealer(did) {
+      const select = document.getElementById('print-dealer-id');
+      if (select) select.value = did;
+      switchTab('tab-print');
+      loadCyclePrintPreview(true);
+    }
+
+    async function loadCyclePrintPreview(autoPrint = false) {
+      if (printState.isCurrentCycle) {
+        const curr = getCurrentCycleInfo();
+        printState.activeCycleId = curr.cycleId;
+        printState.startDate = curr.startDate;
+        printState.endDate = curr.endDate;
+        printState.displayName = curr.display;
+        printState.cycleDate = curr.cycleDate;
+      }
+
+      const cycleInfoText = document.getElementById('print-cycle-info-text');
+      if (cycleInfoText) cycleInfoText.textContent = printState.displayName;
+
+      const selectDealer = document.getElementById('print-dealer-id');
+      const selectedDealerId = selectDealer ? selectDealer.value : 'ALL';
+      printState.selectedDealerId = selectedDealerId;
+
+      const untakenToggle = document.getElementById('toggle-untaken-only');
+      if (untakenToggle) {
+        printState.printUntakenOnly = untakenToggle.checked;
+      }
+
+      try {
+        const url = `/api/registers?type=DEALER&start_date=${printState.startDate}&end_date=${printState.endDate}`;
+        const res = await fetch(url);
+        const allItems = await res.json();
+
+        // Group line items by dealer name
+        const dealerMap = {};
+        (allItems || []).forEach(it => {
+          const dName = (it.party_name_snapshot || 'DEALER').toUpperCase().trim();
+          const did = it.dealer_id || dName;
+          if (!dealerMap[dName]) {
+            dealerMap[dName] = { name: dName, id: did, items: [] };
+          }
+          dealerMap[dName].items.push(it);
+        });
+
+        // Sort line items inside each dealer sequentially by date and ID
+        Object.values(dealerMap).forEach(d => {
+          d.items.sort((a, b) => {
+            const dateComp = (a.transaction_date || '').localeCompare(b.transaction_date || '');
+            if (dateComp !== 0) return dateComp;
+            return (a.id || 0) - (b.id || 0);
+          });
+        });
+
+        // Strict Alphabetical Alignment (A to Z) across all dealers
+        const allDealersList = Object.values(dealerMap);
+        allDealersList.sort((a, b) => a.name.localeCompare(b.name));
+
+        const takenList = getTakenBills(printState.activeCycleId);
+        const takenCount = allDealersList.filter(d => takenList.includes(d.name)).length;
+        const untakenCount = allDealersList.length - takenCount;
+
+        // Update structural status stats
+        const statTotal = document.getElementById('stat-total-dealers');
+        if (statTotal) statTotal.textContent = allDealersList.length;
+        const statUntaken = document.getElementById('stat-untaken-dealers');
+        if (statUntaken) statUntaken.textContent = untakenCount;
+        const statTaken = document.getElementById('stat-taken-dealers');
+        if (statTaken) statTaken.textContent = takenCount;
+
+        // Apply filters: specific dealer or untaken only
+        let dealersToPrint = allDealersList;
+        if (selectedDealerId && selectedDealerId !== 'ALL') {
+          dealersToPrint = dealersToPrint.filter(d => d.id === selectedDealerId || d.name === selectedDealerId);
+        } else if (printState.printUntakenOnly) {
+          dealersToPrint = dealersToPrint.filter(d => !takenList.includes(d.name));
+        }
+
+        // If no dealers to print
+        if (dealersToPrint.length === 0) {
+          let emptyHtml = '';
+          if (allDealersList.length > 0 && printState.printUntakenOnly && selectedDealerId === 'ALL') {
+            emptyHtml = `
+              <div style="text-align: center; padding: 2.25rem; color: #0f172a; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px;">
+                <span style="font-size: 2.2rem;">✅</span>
+                <h4 style="margin: 0.5rem 0 0.35rem 0; color: #047857; font-size: 1.15rem;">All ${allDealersList.length} Dealer Bills Have Been Taken / Printed!</h4>
+                <p style="font-size: 0.85rem; color: #475569; margin-bottom: 1.15rem;">
+                  Duplicate prevention active: No repeated bills will be printed for <strong>${printState.displayName}</strong>.
+                </p>
+                <div style="display: flex; justify-content: center; gap: 0.75rem; flex-wrap: wrap;">
+                  <button type="button" class="btn btn-sm btn-outline" onclick="document.getElementById('toggle-untaken-only').checked=false; onToggleUntakenMode({target:{checked:false}})">
+                    👁️ View All ${allDealersList.length} Bills
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline" onclick="resetCurrentCycleTaken()">
+                    🔄 Reset Taken Status (Allow Reprinting)
+                  </button>
+                </div>
+              </div>
+            `;
+          } else {
+            emptyHtml = `
+              <div style="text-align: center; padding: 2.5rem; color: #64748b; background: white; border-radius: 8px; border: 1px dashed #cbd5e1;">
+                <span style="font-size: 2rem;">📭</span>
+                <p style="margin-top: 0.5rem; font-weight: 700; color: #1e293b;">No transactions found for ${printState.displayName}.</p>
+                <p style="font-size: 0.82rem; color: #94a3b8;">Enter daily mandi transactions in Tab 1 or load an older cycle from the menu below.</p>
+              </div>
+            `;
+          }
+          document.getElementById('preview-bill-render').innerHTML = emptyHtml;
+          document.getElementById('print-sheet-content').innerHTML = '';
+          return;
+        }
+
+        // Strict Single-Occurrence Layout:
+        // NEVER repeat the same person on left and right!
+        // If 1 person (or single odd one at the end): print on LEFT only, leave RIGHT blank!
+        let sheetsPreviewHtml = '';
+        let printSheetsHtml = '';
+
+        if (dealersToPrint.length === 1) {
+          const d = dealersToPrint[0];
+          const isTaken = takenList.includes(d.name);
+          const leftHtml = renderHalfSheetBill(d.name, d.items, printState.displayName, isTaken, printState.cycleDate);
+
+          const sheet = `
+            <div class="a4-sheet" style="page-break-after: avoid; break-after: avoid;">
+              <div class="half-sheet-bill">${leftHtml}</div>
+              <div class="half-sheet-bill-blank"></div>
+            </div>
+          `;
+          sheetsPreviewHtml = `
+            <div style="margin-bottom: 20px;">
+              <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>📄 Single Dealer A4 Sheet (Left: <strong>${d.name}</strong> | Right: Blank / Empty)</span>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 0.76rem; padding: 2px 8px; border-radius: 4px; ${isTaken ? 'background: #ecfdf5; color: #047857; border: 1px solid #86efac;' : 'background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;'}">
+                    ${isTaken ? '✅ Already Taken / Printed' : '⏳ Ready to Take'}
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 2px 8px; height: 24px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${d.name}')">
+                    ${isTaken ? 'Mark Untaken' : 'Mark Taken'}
+                  </button>
+                </div>
+              </div>
+              <div class="a4-sheet" style="page-break-after: avoid; break-after: avoid;">
+                <div class="half-sheet-bill">${leftHtml}</div>
+                <div class="half-sheet-bill-blank">
+                  <div style="text-align: center; color: #94a3b8; font-size: 0.82rem; font-style: italic;">
+                    📄 (Right Half Sheet Blank — No Duplicate Bill)
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+          printSheetsHtml = sheet;
+        } else {
+          // Multi-dealer loop: Strict A-to-Z sequential pairing
+          // Left: Dealer A | Right: Dealer B (never repeat the same person!)
+          // If total dealers is odd: Left = Dealer Z | Right = BLANK
+          const totalSheets = Math.ceil(dealersToPrint.length / 2);
+          for (let i = 0; i < dealersToPrint.length; i += 2) {
+            const leftDealer = dealersToPrint[i];
+            const rightDealer = dealersToPrint[i + 1] || null;
+
+            const leftTaken = takenList.includes(leftDealer.name);
+            const rightTaken = rightDealer ? takenList.includes(rightDealer.name) : false;
+
+            const leftHtml = renderHalfSheetBill(leftDealer.name, leftDealer.items, printState.displayName, leftTaken, printState.cycleDate);
+
+            let rightPreviewMarkup = '';
+            let rightPrintMarkup = '';
+
+            if (rightDealer) {
+              const rightHtml = renderHalfSheetBill(rightDealer.name, rightDealer.items, printState.displayName, rightTaken, printState.cycleDate);
+              rightPreviewMarkup = `<div class="half-sheet-bill">${rightHtml}</div>`;
+              rightPrintMarkup = `<div class="half-sheet-bill">${rightHtml}</div>`;
+            } else {
+              // Last odd dealer: print on LEFT only, leave RIGHT blank!
+              rightPreviewMarkup = `
+                <div class="half-sheet-bill-blank">
+                  <div style="text-align: center; color: #94a3b8; font-size: 0.82rem; font-style: italic;">
+                    📄 (Right Half Sheet Blank — Odd Single Dealer)
+                  </div>
+                </div>
+              `;
+              rightPrintMarkup = `<div class="half-sheet-bill-blank"></div>`;
+            }
+
+            const sheetNum = Math.floor(i / 2) + 1;
+            const isLast = (i + 2 >= dealersToPrint.length);
+            const sheet = `
+              <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
+                <div class="half-sheet-bill">${leftHtml}</div>
+                ${rightPrintMarkup}
+              </div>
+            `;
+
+            sheetsPreviewHtml += `
+              <div style="margin-bottom: 24px;">
+                <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                  <span>📄 A4 Paper Sheet ${sheetNum} of ${totalSheets} (Alphabetical Format A–Z)</span>
+                  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <span>Left: <strong>${leftDealer.name}</strong></span>
+                      <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${leftTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
+                        ${leftTaken ? '✅ Taken' : '⏳ Pending'}
+                      </span>
+                      <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${leftDealer.name}')">
+                        ${leftTaken ? 'Undo' : 'Mark'}
+                      </button>
+                    </div>
+                    ${rightDealer ? `
+                      <span style="color: #94a3b8;">|</span>
+                      <div style="display: flex; align-items: center; gap: 6px;">
+                        <span>Right: <strong>${rightDealer.name}</strong></span>
+                        <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${rightTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
+                          ${rightTaken ? '✅ Taken' : '⏳ Pending'}
+                        </span>
+                        <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${rightDealer.name}')">
+                          ${rightTaken ? 'Undo' : 'Mark'}
+                        </button>
+                      </div>
+                    ` : '<span style="color: #64748b; font-size: 0.78rem; font-style: italic;">Right: (Blank / Empty)</span>'}
+                  </div>
+                </div>
+                <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
+                  <div class="half-sheet-bill">${leftHtml}</div>
+                  ${rightPreviewMarkup}
+                </div>
+              </div>
+            `;
+
+            printSheetsHtml += sheet;
+          }
+        }
+
+        document.getElementById('preview-bill-render').innerHTML = sheetsPreviewHtml;
+        document.getElementById('print-sheet-content').innerHTML = printSheetsHtml;
+
+        if (autoPrint) {
+          const printedNames = dealersToPrint.map(d => d.name);
+          markBillsAsTaken(printState.activeCycleId, printedNames);
+          window.print();
+          setTimeout(() => {
+            loadCyclePrintPreview(false);
+          }, 400);
+        }
+      } catch (err) {
+        console.error("Print preview error:", err);
+      }
+    }
+
+    // ==========================================
+    // 6. EXACT CASH / CREDIT BILL RENDERER (FAITHFUL PHYSICAL BILL PAD REPRODUCTION)
+    // ==========================================
+    function renderHalfSheetBill(dealerName, items, cycleLabel = '', isTaken = false, cycleDate = '') {
+      let totalQty = 0;
+      let totalAmt = 0;
+      const todayFormatted = new Date().toLocaleDateString('en-GB').split('/').join('-');
+      const validItems = items && items.length > 0 ? items : [];
+
+      // Determine Bill End Date: (15/MM/YYYY for H1, 30/MM/YYYY or 31/MM/YYYY for H2, or 28/29 for Feb)
+      const billCycleDate = cycleDate || (printState && printState.cycleDate) || todayFormatted;
+
+      // Table line items: Sequential 1..N numbers, date, flower particulars, qty, rate, amount Rs & Ps
+      const rows = validItems.map((it, idx) => {
+        const qtyVal = (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0));
+        const amtVal = (it.amount || 0);
+        totalQty += qtyVal;
+        totalAmt += amtVal;
+
+        const sl = idx + 1;
+        const pCode = it.print_code_snapshot || (it.flower_name_snapshot ? it.flower_name_snapshot[0].toUpperCase() : 'F');
+        const particulars = `${it.flower_name_snapshot || 'Flower'} (${pCode})`;
+
+        let itemDate = it.transaction_date || todayFormatted;
+        if (itemDate && itemDate.includes('-')) {
+          const parts = itemDate.split('-');
+          if (parts.length === 3 && parts[0].length === 4) {
+            itemDate = `${parts[2]}/${parts[1]}/${parts[0]}`;
+          }
+        }
+
+        const rsPart = Math.floor(amtVal);
+        const psPart = String(Math.round((amtVal - rsPart) * 100)).padStart(2, '0');
+
+        return `
+          <tr>
+            <td style="text-align: center; border: 1px solid #000000; padding: 2px 3px; font-size: 0.7rem; color: #000000;">${sl}</td>
+            <td style="text-align: center; border: 1px solid #000000; padding: 2px 4px; font-size: 0.7rem; color: #000000;">${itemDate}</td>
+            <td style="border: 1px solid #000000; padding: 2px 6px; font-weight: 700; font-size: 0.72rem; color: #000000;">${particulars}</td>
+            <td style="text-align: right; border: 1px solid #000000; padding: 2px 5px; font-size: 0.72rem; color: #000000;" class="mono">${qtyVal.toFixed(1)}</td>
+            <td style="text-align: right; border: 1px solid #000000; padding: 2px 5px; font-size: 0.72rem; color: #000000;" class="mono">${it.rate_per_unit.toFixed(2)}</td>
+            <td style="text-align: right; border: 1px solid #000000; padding: 2px 4px; font-weight: 700; font-size: 0.72rem; color: #000000;" class="mono">${rsPart}</td>
+            <td style="text-align: center; border: 1px solid #000000; padding: 2px 2px; font-size: 0.68rem; color: #000000;" class="mono">${psPart}</td>
+          </tr>
+        `;
+      }).join('');
+
+      // Add ruled empty rows to maintain full bill pad height
+      let emptyRows = '';
+      const minRows = Math.min(6, Math.max(4, validItems.length));
+      for (let i = validItems.length; i < minRows; i++) {
+        emptyRows += `
+          <tr>
+            <td style="border: 1px solid #000000; padding: 2px 3px; text-align: center; color: #94a3b8; font-size: 0.7rem;">${i + 1}</td>
+            <td style="border: 1px solid #000000; padding: 2px 4px;">&nbsp;</td>
+            <td style="border: 1px solid #000000; padding: 2px 6px;">&nbsp;</td>
+            <td style="border: 1px solid #000000; padding: 2px 5px;">&nbsp;</td>
+            <td style="border: 1px solid #000000; padding: 2px 5px;">&nbsp;</td>
+            <td style="border: 1px solid #000000; padding: 2px 4px;">&nbsp;</td>
+            <td style="border: 1px solid #000000; padding: 2px 2px;">&nbsp;</td>
+          </tr>
+        `;
+      }
+
+      const billNoDisplay = validItems.length > 0 ? (validItems[0].transaction_number || '1710') : '1710';
+      const totRs = Math.floor(totalAmt);
+      const totPs = String(Math.round((totalAmt - totRs) * 100)).padStart(2, '0');
+
+      return `
+        <div style="height: 100%; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; font-family: 'Outfit', sans-serif; color: #000000; background: #ffffff;">
+          <div>
+            <!-- Top Divine Invocations (Centered along top) -->
+            <div style="display: flex; justify-content: space-between; font-size: 0.62rem; font-weight: 800; color: #000000; letter-spacing: 0.4px; padding-bottom: 2px; margin-bottom: 2px;">
+              <span>|| Shree Lagumamma Devi Prasanna ||</span>
+              <span>|| Shree Pattalamma Devi Prasanna ||</span>
+              <span>|| Shree Shavari Amma Devi Krupa ||</span>
+            </div>
+
+            <!-- Letterhead Header Box (Full-Pinnacle Shree Lagumamma Devi Shrine & Oval NMS Stamp) -->
+            <div style="border: 1.5px solid #000000; border-radius: 5px; padding: 4px 8px; margin-bottom: 4px; color: #000000; background: #ffffff;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <!-- Left: Full-Pinnacle Shree Lagumamma Devi God Shrine & NMS Stamp -->
+                <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px;">
+                  <img src="${LAGUMAMMA_DEVI_BLACK_URI}" alt="Shree Lagumamma Devi Prasanna" style="width: 36px; height: auto; max-height: 52px; object-fit: contain; display: block;" />
+                </div>
+                <!-- Center: NMS FLOWERS Letterhead Text -->
+                <div style="text-align: center; flex: 1;">
+                  <div style="font-family: 'Times New Roman', Georgia, serif; font-size: 1.45rem; font-weight: 900; letter-spacing: 1px; color: #000000; line-height: 1.05; margin: 0;">NMS FLOWERS</div>
+                  <div style="font-size: 0.72rem; font-weight: 800; letter-spacing: 0.5px; color: #000000; margin-top: 1px; text-transform: uppercase;">FLOWER ORDER SUPPLIERS &amp; COMMISSION AGENT</div>
+                  <div style="font-size: 0.65rem; font-weight: 700; color: #000000; margin-top: 1px;">Arulimigu Kalikamba Kamateshwarar Flower Market,</div>
+                  <div style="font-size: 0.65rem; font-weight: 700; color: #000000;">Near by GRT Jewellery, Hosur - 635 109</div>
+                </div>
+                <!-- Right: Cell Numbers -->
+                <div style="text-align: right; font-size: 0.7rem; font-weight: 800; color: #000000; line-height: 1.3; white-space: nowrap;">
+                  <div>Cell : +91 99442 71913</div>
+                  <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;+91 70101 02623</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Next Section: To Dealer | No. & Date of Cycle (15/MM/Y, 30 or 31/MM/Y if Feb include last date) -->
+            <div style="border: 1.5px solid #000000; border-radius: 4px; margin-bottom: 3px; display: flex; background: #ffffff; color: #000000;">
+              <!-- Left: To Dealer with Authentic Underline -->
+              <div style="flex: 1; padding: 3.5px 8px; border-right: 1.5px solid #000000; display: flex; flex-direction: column; justify-content: center;">
+                <div style="display: flex; align-items: baseline; gap: 4px;">
+                  <span style="font-weight: 800; font-size: 0.85rem; font-family: 'Times New Roman', serif;">To</span>
+                  <span style="font-weight: 900; font-size: 0.95rem; text-transform: uppercase; color: #000000; letter-spacing: 0.5px; border-bottom: 1.5px dotted #000000; flex: 1; padding-bottom: 1px;">
+                    ${dealerName}
+                  </span>
+                </div>
+                <div style="height: 10px; border-bottom: 1px dotted #cbd5e1; margin-top: 2px;"></div>
+              </div>
+              <!-- Right: No. and Date of Cycle -->
+              <div style="width: 140px; padding: 3px 8px; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 0.74rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <strong style="font-family: 'Times New Roman', serif; font-size: 0.82rem;">No.</strong>
+                  <span class="mono" style="font-weight: 900; font-size: 0.95rem; color: #b91c1c;">#${billNoDisplay}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #000000; padding-top: 2px;">
+                  <strong style="font-family: 'Times New Roman', serif; font-size: 0.82rem;">Date :</strong>
+                  <span class="mono" style="font-weight: 800; font-size: 0.82rem; color: #000000;">${billCycleDate}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Title Banner: CASH / CREDIT BILL -->
+            <div style="text-align: center; border: 1.5px solid #000000; border-radius: 3px; font-size: 0.82rem; font-weight: 900; letter-spacing: 1.5px; padding: 1.5px 0; margin-bottom: 3px; background: #ffffff; color: #000000;">
+              CASH / CREDIT BILL
+            </div>
+
+            <!-- Table: Sl. No. | Date | Particulars | Qty. | Rate | Amount Rs. | Ps. -->
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.72rem; border: 1.5px solid #000000; margin-bottom: 3px; color: #000000;">
+              <thead>
+                <tr style="background: #ffffff; color: #000000; border-bottom: 1px solid #000000;">
+                  <th rowspan="2" style="border: 1px solid #000000; padding: 2px 3px; width: 42px; text-align: center; font-size: 0.68rem; font-weight: 800;">Sl.<br>No.</th>
+                  <th rowspan="2" style="border: 1px solid #000000; padding: 2px 4px; width: 68px; text-align: center; font-size: 0.68rem; font-weight: 800;">Date</th>
+                  <th rowspan="2" style="border: 1px solid #000000; padding: 2px 6px; text-align: left; font-size: 0.68rem; font-weight: 800;">Particulars</th>
+                  <th rowspan="2" style="border: 1px solid #000000; padding: 2px 5px; width: 55px; text-align: right; font-size: 0.68rem; font-weight: 800;">Qty.</th>
+                  <th rowspan="2" style="border: 1px solid #000000; padding: 2px 5px; width: 50px; text-align: right; font-size: 0.68rem; font-weight: 800;">Rate</th>
+                  <th colspan="2" style="border: 1px solid #000000; padding: 2px 4px; text-align: center; font-size: 0.68rem; font-weight: 800;">Amount</th>
+                </tr>
+                <tr style="background: #ffffff; color: #000000; border-bottom: 1.5px solid #000000;">
+                  <th style="border: 1px solid #000000; padding: 1.5px 3px; width: 52px; text-align: right; font-size: 0.64rem; font-weight: 800;">Rs.</th>
+                  <th style="border: 1px solid #000000; padding: 1.5px 2px; width: 26px; text-align: center; font-size: 0.64rem; font-weight: 800;">Ps.</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows}
+                ${emptyRows}
+              </tbody>
+              <tfoot>
+                <tr style="background: #ffffff; font-weight: 800; border-top: 1.5px solid #000000; color: #000000;">
+                  <td colspan="3" style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.7rem; color: #000000;">Total Quantity:</td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.72rem; color: #000000;" class="mono"><strong>${totalQty.toFixed(1)}</strong></td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-weight: 900; font-size: 0.75rem;">TOTAL</td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 4px; text-align: right; font-weight: 900; font-size: 0.85rem;" class="mono">${totRs}</td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 2px; text-align: center; font-weight: 900; font-size: 0.75rem;" class="mono">${totPs}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <!-- Bottom Section: Rupees in words (Left) & For NMS FLOWERS (Right) -->
+          <div style="border: 1.5px solid #000000; border-radius: 4px; padding: 3px 8px; display: flex; justify-content: space-between; align-items: flex-end; background: #ffffff; color: #000000; margin-top: 2px;">
+            <div style="flex: 1; margin-right: 12px; font-size: 0.68rem; line-height: 1.35;">
+              <div>
+                <strong>Rupees in words:</strong> <span style="font-weight: 700; text-decoration: underline;">${numberToWordsIndian(totalAmt)}</span>
+              </div>
+              <div style="margin-top: 2px; color: #475569; font-size: 0.6rem;">
+                <em>E. &amp; O.E. • Subject to Hosur Jurisdiction</em>
+              </div>
+            </div>
+            <div style="text-align: right; min-width: 125px; font-size: 0.7rem;">
+              <div>For <strong>NMS FLOWERS</strong></div>
+              <div style="height: 20px;"></div>
+              <div style="font-size: 0.64rem; font-weight: 700;">Authorized Signatory</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 7. MONTHLY CSV DOWNLOAD & DATA RETENTION
+    // ==========================================
+    function downloadCurrentMonthCSV() {
+      const curr = getCurrentCycleInfo();
+      const monthInput = document.getElementById('print-cycle-month');
+      const mVal = monthInput ? monthInput.value : `${curr.year}-${curr.month}`;
+      window.location.href = `/api/monthly-bill/csv?month=${mVal}`;
+    }
+
+    function downloadSelectedMonthCSV() {
+      const monthInput = document.getElementById('monthly-bill-csv-month');
+      const mVal = monthInput ? monthInput.value : '2026-10';
+      window.location.href = `/api/monthly-bill/csv?month=${mVal}`;
+    }
+
+    async function loadMonthlyBillSummary() {
+      const box = document.getElementById('monthly-bill-summary-box');
+      if (!box) return;
+      const monthInput = document.getElementById('monthly-bill-csv-month');
+      const mVal = monthInput ? monthInput.value : '2026-10';
+      try {
+        const res = await fetch(`/api/monthly-bill/summary?month=${mVal}`);
+        const d = await res.json();
+        box.innerHTML = `
+          Month: <strong>${d.month}</strong> &bull;
+          Dealers: <strong>${d.unique_dealers}</strong> &bull;
+          Total Entries: <strong>${d.total_records}</strong> &bull;
+          Total Qty: <strong>${d.total_quantity_kg.toFixed(1)} kg</strong> &bull;
+          Total Bill Amount: <strong style="color: var(--primary-dark); font-size: 1.02rem;">₹${d.total_amount_inr.toFixed(2)}</strong>
+        `;
+      } catch (e) {
+        box.innerHTML = 'Summary unavailable.';
+      }
+    }
+
+    async function checkDataRetention() {
+      const container = document.getElementById('retention-status-card');
+      if (!container) return;
+      try {
+        const res = await fetch('/api/data/retention');
+        const d = await res.json();
+
+        const yearsList = (d.years_spanned && d.years_spanned.length > 0) ? d.years_spanned.join(', ') : d.current_year;
+
+        container.innerHTML = `
+          <div style="display: flex; flex-direction: column; gap: 0.85rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+              <div style="display: flex; align-items: center; gap: 0.5rem; color: #047857;">
+                <span style="font-size: 1.4rem;">🔒</span>
+                <div>
+                  <strong style="font-size: 0.95rem;">Permanent Lifetime Archive Active</strong>
+                  <div style="font-size: 0.8rem; color: #475569;">Zero data deletion policy — all multi-year records remain permanently intact.</div>
+                </div>
+              </div>
+              <span class="badge" style="background: #10b981; color: white; padding: 4px 10px; font-weight: 700; border-radius: 6px;">
+                Zero Deletion Active
+              </span>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.75rem; background: white; padding: 0.75rem 1rem; border-radius: 6px; border: 1px solid #e2e8f0;">
+              <div>
+                <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Lifetime Transactions</span>
+                <div class="mono font-bold" style="font-size: 1.15rem; color: #0f172a;">${d.total_active_records} records</div>
+              </div>
+              <div>
+                <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Years Preserved</span>
+                <div class="mono font-bold" style="font-size: 1.15rem; color: var(--primary);">${yearsList}</div>
+              </div>
+              <div>
+                <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Earliest Record Date</span>
+                <div class="mono" style="font-size: 1.05rem; font-weight: 600; color: #0f172a;">${d.oldest_record_date}</div>
+              </div>
+              <div>
+                <span style="font-size: 0.72rem; color: #64748b; text-transform: uppercase; font-weight: 700;">Database Disk Size</span>
+                <div class="mono font-bold" style="font-size: 1.15rem; color: #047857;">${d.database_size_mb} MB</div>
+              </div>
+            </div>
+
+            <div style="font-size: 0.78rem; color: #64748b; line-height: 1.4;">
+              💡 <strong>Storage Capacity Insight:</strong> At ~50 bills/day, 10 full years of wholesale mandi records occupy only ~90 MB. Modern servers have 250,000+ MB storage, so no data ever needs to be deleted.
+            </div>
+          </div>
+        `;
+      } catch (e) {
+        container.innerHTML = 'Retention status error: ' + e.message;
+      }
+    }
+
+    async function purgeOldData() {
+      if (!confirm("Are you sure you want to backup and delete transaction records older than 2 years? A backup CSV will be created in the archive directory before deleting.")) {
+        return;
+      }
+      try {
+        const res = await fetch('/api/data/purge-old', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ operator: 'OWNER' })
+        });
+        const d = await res.json();
+        if (d.success) {
+          alert(`✅ Success: ${d.message}\nBackup File: ${d.backup_file || 'Saved'}`);
+          checkDataRetention();
+          loadArchiveList();
+          loadDailyRecords();
+        } else {
+          alert('Purge error: ' + (d.error || 'Failed'));
+        }
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+  </script>
+</body>
+</html>

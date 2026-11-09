@@ -1,0 +1,18 @@
+[Unit]
+Description=NMS Flora Mandi Billing Server
+After=network.target
+
+[Service]
+Type=simple
+User=lohith
+WorkingDirectory=/home/lohith/Downloads/NMS-Flora
+ExecStart=/usr/bin/python3 /home/lohith/Downloads/NMS-Flora/src/web/app.py
+Restart=always
+RestartSec=5s
+Environment=PORT=8080
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+

@@ -625,11 +625,20 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def run_server(port=PORT):
+    import time
     ThreadingHTTPServer.allow_reuse_address = True
     ThreadingHTTPServer.daemon_threads = True
-    with ThreadingHTTPServer(("", port), NMSFloraHandler) as httpd:
-        print(f"NMS Flora Web Server running in multi-threaded production mode on http://localhost:{port}")
-        httpd.serve_forever()
+    while True:
+        try:
+            with ThreadingHTTPServer(("", port), NMSFloraHandler) as httpd:
+                print(f"NMS Flora Web Server running in multi-threaded production mode on http://localhost:{port}")
+                httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\nShutting down NMS Flora server cleanly...")
+            break
+        except Exception as e:
+            print(f"⚠️ Server error: {e}. Auto-recovering in 2 seconds...")
+            time.sleep(2)
 
 
 if __name__ == '__main__':

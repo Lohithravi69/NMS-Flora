@@ -10,6 +10,8 @@ Validates:
 import unittest
 import os
 import sys
+import shutil
+import tempfile
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
 
@@ -20,9 +22,8 @@ from core.approvals import ApprovalManager
 class TestApprovals(unittest.TestCase):
 
     def setUp(self):
-        self.test_db = "test_approvals.db"
-        if os.path.exists(self.test_db):
-            os.remove(self.test_db)
+        self.tmpdir = tempfile.mkdtemp(prefix="nms_flora_approvals_")
+        self.test_db = os.path.join(self.tmpdir, "test_approvals.db")
         self.db = DatabaseManager(self.test_db)
         self.approvals = ApprovalManager(self.db)
 
@@ -34,8 +35,13 @@ class TestApprovals(unittest.TestCase):
         self.tx = self.db.record_direct_transaction("CUSTOMER", self.cid, "2026-10-24", self.fid, "50", 120)
 
     def tearDown(self):
-        if os.path.exists(self.test_db):
-            os.remove(self.test_db)
+        if getattr(self, 'db', None) is not None:
+            try:
+                with self.db.get_connection() as conn:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except Exception:
+                pass
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def test_submit_change_request_and_pending_queue(self):
         """Test operator submitting a rate change request and queue visibility."""

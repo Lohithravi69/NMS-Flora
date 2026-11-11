@@ -22,6 +22,7 @@ def run_all_nms_flora_tests():
     from test_lot_allocation import TestLotAllocation
     from test_billing_cycles import TestBillingCycleEngine
     from test_storage_audit import TestStorageAudit
+    from test_local_mirror import TestLocalMirror
     from test_csv_archive import TestCSVArchive
     from test_change_requests import TestApprovals
     from test_api_endpoints import TestAPIEndpoints
@@ -31,6 +32,7 @@ def run_all_nms_flora_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestLotAllocation))
     suite.addTests(loader.loadTestsFromTestCase(TestBillingCycleEngine))
     suite.addTests(loader.loadTestsFromTestCase(TestStorageAudit))
+    suite.addTests(loader.loadTestsFromTestCase(TestLocalMirror))
     suite.addTests(loader.loadTestsFromTestCase(TestCSVArchive))
     suite.addTests(loader.loadTestsFromTestCase(TestApprovals))
     suite.addTests(loader.loadTestsFromTestCase(TestAPIEndpoints))

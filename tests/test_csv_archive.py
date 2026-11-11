@@ -11,6 +11,7 @@ import unittest
 import os
 import sys
 import shutil
+import tempfile
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '../src')))
 
@@ -21,12 +22,9 @@ from storage.archive import ArchiveManager
 class TestCSVArchive(unittest.TestCase):
 
     def setUp(self):
-        self.test_db = "test_archive.db"
-        self.test_archive = "test_archive_dir"
-        if os.path.exists(self.test_db):
-            os.remove(self.test_db)
-        if os.path.exists(self.test_archive):
-            shutil.rmtree(self.test_archive)
+        self.tmpdir = tempfile.mkdtemp(prefix="nms_flora_archive_")
+        self.test_db = os.path.join(self.tmpdir, "test_archive.db")
+        self.test_archive = os.path.join(self.tmpdir, "test_archive_dir")
 
         self.db = DatabaseManager(self.test_db)
         self.archive = ArchiveManager(self.db, archive_dir=self.test_archive)
@@ -41,10 +39,13 @@ class TestCSVArchive(unittest.TestCase):
         self.db.record_direct_transaction("DEALER", self.did, "2026-10-10", self.fid, "20", 125)
 
     def tearDown(self):
-        if os.path.exists(self.test_db):
-            os.remove(self.test_db)
-        if os.path.exists(self.test_archive):
-            shutil.rmtree(self.test_archive)
+        if getattr(self, 'db', None) is not None:
+            try:
+                with self.db.get_connection() as conn:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except Exception:
+                pass
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def test_export_cycle_tri_format_generation(self):
         """Test generation of Master, Customer, and Dealer CSV files with valid SHA-256."""

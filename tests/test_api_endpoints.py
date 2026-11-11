@@ -17,6 +17,8 @@ import unittest
 import os
 import sys
 import json
+import shutil
+import tempfile
 from io import BytesIO
 
 src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../src'))
@@ -45,15 +47,9 @@ class DummyServer:
 class TestAPIEndpoints(unittest.TestCase):
 
     def setUp(self):
-        self.test_db = "test_api_endpoints.db"
-        self.test_archive = "test_api_archive"
-        for suffix in ["", "-wal", "-shm"]:
-            p = self.test_db + suffix
-            if os.path.exists(p):
-                try:
-                    os.remove(p)
-                except OSError:
-                    pass
+        self.tmpdir = tempfile.mkdtemp(prefix="nms_flora_api_")
+        self.test_db = os.path.join(self.tmpdir, "test_api_endpoints.db")
+        self.test_archive = os.path.join(self.tmpdir, "test_api_archive")
         os.makedirs(self.test_archive, exist_ok=True)
 
         self.db = DatabaseManager(self.test_db)
@@ -67,16 +63,13 @@ class TestAPIEndpoints(unittest.TestCase):
         self.fid = self.db.create_flower("Button White", "kg", 120.0, print_code="W")
 
     def tearDown(self):
-        for suffix in ["", "-wal", "-shm"]:
-            p = self.test_db + suffix
-            if os.path.exists(p):
-                try:
-                    os.remove(p)
-                except OSError:
-                    pass
-        if os.path.exists(self.test_archive):
-            import shutil
-            shutil.rmtree(self.test_archive)
+        if getattr(self, 'db', None) is not None:
+            try:
+                with self.db.get_connection() as conn:
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            except Exception:
+                pass
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def _call_handler(self, method: str, path: str, body: dict = None):
         """Helper to invoke NMSFloraHandler methods directly without opening network sockets."""
@@ -119,7 +112,12 @@ class TestAPIEndpoints(unittest.TestCase):
         elif method == 'DELETE':
             handler.do_DELETE()
 
-        resp_body = sent_body.getvalue().decode('utf-8')
+        resp_bytes = sent_body.getvalue()
+        try:
+            resp_body = resp_bytes.decode('utf-8')
+        except UnicodeDecodeError:
+            # Binary downloads (e.g. /api/mirror/download) are returned raw.
+            return sent_status[0] if sent_status else 200, resp_bytes, sent_headers
         try:
             parsed_json = json.loads(resp_body) if resp_body else {}
         except Exception:
@@ -247,10 +245,61 @@ class TestAPIEndpoints(unittest.TestCase):
         # 41 kg @ 140 = 5740.0
         self.assertEqual(app_res['new_amount'], 5740.0)
 
-        # 12. Delete Entry
+        # 12. Delete Entry -> retained as CANCELLED, never physically removed
         status, del_res, _ = self._call_handler('DELETE', f'/api/transactions/{tx_id}')
         self.assertEqual(status, 200)
         self.assertTrue(del_res['success'])
+        self.assertTrue(del_res['voided'])
+        with self.db.get_connection() as conn:
+            row = conn.execute(
+                "SELECT bill_status FROM transactions WHERE transaction_id = ?",
+                (tx_id,),
+            ).fetchone()
+        self.assertIsNotNone(row, "Voided transaction must still exist on disk")
+        self.assertEqual(row['bill_status'], 'CANCELLED')
+
+        # The void is permanently revisioned.
+        revisions = self.db.get_transaction_revisions(tx_id)
+        self.assertTrue(any(r['action'] == 'VOID' for r in revisions))
+
+    def test_time_health_and_mirror_endpoints(self):
+        """Server time, health, and the dual-storage mirror endpoints are live."""
+        status, health, _ = self._call_handler('GET', '/api/health')
+        self.assertEqual(status, 200)
+        self.assertEqual(health['status'], 'ok')
+        self.assertTrue(health['dual_storage'])
+        self.assertEqual(health['timezone'], 'Asia/Kolkata')
+
+        status, clock, _ = self._call_handler('GET', '/api/server-time')
+        self.assertEqual(status, 200)
+        self.assertRegex(clock['date'], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertEqual(clock['timezone'], 'Asia/Kolkata')
+        self.assertEqual(clock['utc_offset_seconds'], 5 * 3600 + 30 * 60)
+
+        status, mirror, _ = self._call_handler('GET', '/api/mirror/status')
+        self.assertEqual(status, 200)
+        self.assertTrue(mirror['enabled'])
+        self.assertTrue(mirror['dual_storage'])
+        self.assertGreater(mirror['journal_entries'], 0)
+        self.assertTrue(os.path.exists(mirror['journal_path']))
+        self.assertTrue(os.path.exists(mirror['snapshot_path']))
+
+        # Force a fresh snapshot through the API.
+        status, snap, _ = self._call_handler('POST', '/api/mirror/snapshot', {})
+        self.assertEqual(status, 200)
+        self.assertTrue(snap['success'])
+        self.assertGreater(snap['mirror']['snapshot_size_bytes'], 0)
+
+        # Download the portable snapshot.
+        status, body, headers = self._call_handler('GET', '/api/mirror/download')
+        self.assertEqual(status, 200)
+        self.assertIn('attachment', headers.get('Content-Disposition', ''))
+        self.assertGreater(len(body), 0)
+
+        # Purging is permanently refused.
+        status, purge, _ = self._call_handler('POST', '/api/data/purge-old', {'before_date': '2000-01-01'})
+        self.assertEqual(status, 410)
+        self.assertIn('cannot be purged', purge['error'])
 
     def test_auto_store_dealer_and_variety_endpoints(self):
         """Verifies POST /api/dealers and POST /api/flowers auto-store in DB for instant search use."""

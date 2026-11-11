@@ -14,12 +14,19 @@ __pycache__/
 test_*.db*
 test_api_archive/
 test_archive/
+test_prod_env/
+.local_data_test/
+
+# Dual-storage local mirror (journal + portable snapshots)
+local_data/
+local_mirror_*.tar.gz
 
 # Runtime archives & backups (keep folders via .gitkeep)
 archive/*
 !archive/.gitkeep
 backups/*
 !backups/.gitkeep
+*.gz
 
 # Temporary media & duplicates
 WhatsApp Unknown*

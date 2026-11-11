@@ -4,9 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NMS Flora — Dealer Flower Mandi Billing System</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#0284c7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="NMS Flora">
+  <link rel="apple-touch-icon" href="/img/lagumamma_devi_black_hires.png">
+  <meta name="description" content="Offline wholesale flower mandi billing and ledger for NMS Flora, Hosur.">
   <style>
     :root {
       --primary: #0284c7;
@@ -25,7 +28,7 @@
       --radius: 10px;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
     body { background-color: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
                   
     /* Header */
@@ -265,7 +268,7 @@
       background: #eff6ff;
       border-color: #bfdbfe;
     }
-    .mono { font-family: 'JetBrains Mono', monospace; }
+    .mono { font-family: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; }
 
     /* Live Dynamic Calculation Pod */
     .calc-preview-pod {
@@ -501,6 +504,7 @@
     .badge-pending { background: #fef3c7; color: #92400e; }
     .badge-acknowledged { background: #e0f2fe; color: #0369a1; }
     .badge-settled { background: #dcfce7; color: #15803d; }
+    .badge-cancelled { background: #fee2e2; color: #b91c1c; text-decoration: line-through; }
     .badge-count {
       background: var(--warning);
       color: white;
@@ -710,12 +714,21 @@
       <div class="header-info">
         <div style="font-weight: 600;">Arulimigu Kalikamba Kamateshwarar Flower Market, Hosur</div>
         <div style="font-size: 0.74rem; color: #94a3b8;">Suppliers &amp; Commission Agent | Cell: +91 99442 71913, +91 70101 02623</div>
-        <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 4px; font-size: 0.72rem;">
+        <div style="display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin-top: 4px; font-size: 0.72rem; flex-wrap: wrap;">
+          <button id="pwa-install-btn" class="btn btn-sm" style="display: none; background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer;" onclick="promptPWAInstall()">
+            📲 Install App
+          </button>
           <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             💾 DB Stored (WAL Mode)
           </span>
           <span style="background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             ⚡ Local Cache Active (0ms)
+          </span>
+          <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
+            🕒 Server time: connecting…
+          </span>
+          <span id="mirror-status-badge" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
+            📁 Local mirror: checking…
           </span>
         </div>
       </div>
@@ -752,7 +765,7 @@
             💾 Save & Finalize Day's Record
           </button>
           <button type="button" id="btn-auth-batch" class="btn btn-sm btn-success" onclick="authenticateDayRecord()" style="display: none;">
-            🛡️ Owner Authenticate & Lock
+            🛡️ Owner Verify Day
           </button>
         </div>
       </div>
@@ -781,7 +794,7 @@
               <button type="button" class="btn btn-sm btn-outline" onclick="setToToday()">📅 Today</button>
             </div>
             <span style="font-size: 0.8rem; color: var(--muted); border-left: 1px solid var(--border); padding-left: 0.75rem;">
-              Daily Records: Lessed Qty Uploaded
+              Gross weight → auto Less (10-kg rule) → Net billed
             </span>
           </div>
         </div>
@@ -814,16 +827,16 @@
               </div>
             </div>
 
-            <!-- 4. Quantity (kg) -->
+            <!-- 4. Gross Quantity (kg) -->
             <div class="form-group wb-qty">
-              <label for="qty-input">⚖️ Qty (kg)</label>
-              <input type="text" id="qty-input" class="mono font-bold" placeholder="50 or 32+35" oninput="updateLiveCalc()" required>
+              <label for="qty-input">⚖️ Gross Qty (kg)</label>
+              <input type="text" id="qty-input" class="mono font-bold" placeholder="50 or 32+35" oninput="updateLiveCalc()" onkeydown="onQtyKeyDown(event)" required title="Enter the actual gross weight. The 10-kg less rule is applied automatically.">
             </div>
 
             <!-- 5. Rate (₹) -->
             <div class="form-group wb-rate">
               <label for="rate-input">🏷️ Rate (₹)</label>
-              <input type="number" step="0.5" id="rate-input" class="mono font-bold" placeholder="120" oninput="updateLiveCalc()" required>
+              <input type="number" step="0.5" id="rate-input" class="mono font-bold" placeholder="120" oninput="updateLiveCalc()" onkeydown="onRateKeyDown(event)" required>
             </div>
 
             <!-- 6. Amount (₹) live badge -->
@@ -832,7 +845,7 @@
               <div class="live-single-amount-badge">
                 <span class="mono" id="calc-total">₹0.00</span>
               </div>
-              <span id="calc-orig" style="display: none;">0.0 kg</span>
+              <span id="calc-orig" style="display: block; font-size: 0.72rem; color: #475569; margin-top: 2px;">Gross 0.0 · Less 0.0 · Net 0.0 kg</span>
               <span id="calc-rate" style="display: none;">₹0.00</span>
             </div>
 
@@ -883,14 +896,16 @@
                 <th style="width: 85px;">Bill #</th>
                 <th>Dealer Name</th>
                 <th>Particulars (Variety)</th>
-                <th style="text-align: right; width: 110px;">Qty (kg)</th>
+                <th style="text-align: right; width: 100px;">Gross (kg)</th>
+                <th style="text-align: right; width: 90px;">Less (kg)</th>
+                <th style="text-align: right; width: 100px;">Net (kg)</th>
                 <th style="text-align: right; width: 100px;">Rate (₹)</th>
                 <th style="text-align: right; width: 130px;">Amount (₹)</th>
               </tr>
             </thead>
             <tbody id="daily-records-body">
               <tr>
-                <td colspan="7" style="text-align: center; color: var(--muted); padding: 2rem;">
+                <td colspan="9" style="text-align: center; color: var(--muted); padding: 2rem;">
                   No dealer records added for this date yet. Enter dealer data above and click <strong>➕ Add to Bill</strong>.
                 </td>
               </tr>
@@ -899,6 +914,8 @@
               <tr>
                 <td colspan="4" style="text-align: right;">Daily Totals (<span id="foot-count">0</span> Lines):</td>
                 <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 1rem;" id="foot-gross">0.0 kg</td>
+                <td class="mono" style="text-align: right; color: var(--danger);" id="foot-less">0.0 kg</td>
+                <td class="mono font-bold" style="text-align: right;" id="foot-net">0.0 kg</td>
                 <td></td>
                 <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1.1rem;" id="foot-amount">₹0.00</td>
               </tr>
@@ -1305,8 +1322,8 @@
 
         <div class="form-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 0.85rem;">
           <div class="form-group">
-            <label for="edit-modal-qty">Quantity (kg / Bags)</label>
-            <input type="text" id="edit-modal-qty" class="mono" required oninput="updateEditModalCalc()">
+            <label for="edit-modal-qty">Gross Quantity (kg / Bags)</label>
+            <input type="text" id="edit-modal-qty" class="mono" required oninput="updateEditModalCalc()" title="Actual gross weight; Less is recalculated automatically.">
           </div>
           <div class="form-group">
             <label for="edit-modal-rate">Rate (₹/kg)</label>
@@ -1315,14 +1332,18 @@
         </div>
 
         <!-- Dynamic Calculation inside Modal -->
-        <div class="calc-preview" style="margin: 0.75rem 0 1.25rem; padding: 0.65rem 1rem;">
+        <div class="calc-preview" style="margin: 0.75rem 0 1rem; padding: 0.65rem 1rem;">
           <div class="calc-item">
-            <span class="label">Qty (kg)</span>
+            <span class="label">Gross Qty</span>
             <span class="val" id="edit-modal-calc-gross" style="font-size: 1rem;">0.0 kg</span>
           </div>
           <div class="calc-item">
-            <span class="label">Rate Applied</span>
-            <span class="val" id="edit-modal-calc-rate" style="font-size: 1rem;">₹0.00</span>
+            <span class="label">Less (10-kg rule)</span>
+            <span class="val" id="edit-modal-calc-less" style="font-size: 1rem; color: var(--danger);">0.0 kg</span>
+          </div>
+          <div class="calc-item">
+            <span class="label">Net Billed Qty</span>
+            <span class="val" id="edit-modal-calc-net" style="font-size: 1rem; color: var(--accent-dark);">0.0 kg</span>
           </div>
           <div class="calc-item grand-total">
             <span class="label">Total Amount</span>
@@ -1330,9 +1351,14 @@
           </div>
         </div>
 
+        <div class="form-group" style="margin-bottom: 1rem;">
+          <label for="edit-modal-reason">Reason for Correction (saved permanently)</label>
+          <input type="text" id="edit-modal-reason" required placeholder="e.g. Weight re-weighed / rate corrected">
+        </div>
+
         <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 1rem;">
-          <button type="button" class="btn btn-outline" style="color: var(--danger); border-color: #fca5a5;" onclick="deleteFromEditModal()">
-            🗑️ Delete Entry
+          <button type="button" class="btn btn-outline" style="color: var(--danger); border-color: #fca5a5;" onclick="voidFromEditModal()">
+            🚫 Void Entry (keep record)
           </button>
           <div style="display: flex; gap: 0.75rem;">
             <button type="button" class="btn btn-outline" onclick="closeRowEditModal()">Cancel</button>
@@ -1340,6 +1366,20 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- PERMANENT REVISION HISTORY MODAL -->
+  <div class="modal" id="modal-history">
+    <div class="modal-content" style="max-width: 900px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="color: var(--primary-dark); font-size: 1.15rem; margin: 0;">🕘 Permanent Change History</h3>
+        <button type="button" class="btn btn-sm btn-outline" onclick="closeHistoryModal()">Close</button>
+      </div>
+      <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 0.75rem;">
+        Every edit and void is retained here with the before and after values. Nothing is erased.
+      </p>
+      <div id="history-content" style="max-height: 65vh; overflow: auto;"></div>
     </div>
   </div>
 
@@ -1361,6 +1401,92 @@
     let activeDealerVarietyCount = 0;
 
     let currentBatchStatus = 'DRAFT';
+
+    // Escapes all server/user text before it is placed into innerHTML.
+    function esc(value) {
+      return String(value === null || value === undefined ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ==========================================
+    // 0a. SERVER-AUTHORITATIVE TIME (ALL DEVICES AGREE)
+    // ==========================================
+    let SERVER_DATE = null;
+    let SERVER_ISO = null;
+    let SERVER_TZ = 'Asia/Kolkata';
+    let SERVER_EPOCH_OFFSET_MS = 0;
+
+    function todayStr() {
+      if (SERVER_DATE) return SERVER_DATE;
+      return new Date().toLocaleDateString('en-CA');
+    }
+
+    function updateServerTimeBadge() {
+      const el = document.getElementById('server-time-badge');
+      if (!el) return;
+      const nowMs = SERVER_ISO ? Date.now() + SERVER_EPOCH_OFFSET_MS : Date.now();
+      let timeText;
+      try {
+        // Format in the business timezone so a device set to another zone
+        // still shows the same IST clock as the host.
+        timeText = new Date(nowMs).toLocaleTimeString('en-GB', {
+          timeZone: SERVER_TZ,
+          hour12: false,
+        });
+      } catch (e) {
+        timeText = new Date(nowMs).toLocaleTimeString('en-GB');
+      }
+      el.textContent = `🕒 ${SERVER_TZ} ${timeText} · ${todayStr()}`;
+      el.style.background = '#fefce8';
+      el.style.color = '#854d0e';
+    }
+
+    async function syncServerTime() {
+      try {
+        const res = await fetch('/api/server-time', { cache: 'no-store' });
+        if (!res.ok) throw new Error('server time unavailable');
+        const d = await res.json();
+        SERVER_DATE = d.date;
+        SERVER_ISO = d.iso;
+        SERVER_TZ = d.timezone || 'Asia/Kolkata';
+        SERVER_EPOCH_OFFSET_MS = Number(d.epoch_ms) - Date.now();
+        updateServerTimeBadge();
+      } catch (e) {
+        const el = document.getElementById('server-time-badge');
+        if (el) {
+          el.textContent = '🕒 Host server offline — showing device clock';
+          el.style.background = '#fef2f2';
+          el.style.color = '#b91c1c';
+        }
+      }
+    }
+
+    async function loadMirrorStatus() {
+      const el = document.getElementById('mirror-status-badge');
+      if (!el) return;
+      try {
+        const res = await fetch('/api/mirror/status', { cache: 'no-store' });
+        const d = await res.json();
+        if (!d.enabled) throw new Error('mirror unavailable');
+        const kb = Math.max(1, Math.round((d.snapshot_size_bytes || 0) / 1024));
+        el.textContent = `📁 Mirror: ${d.journal_entries} events · ${kb} KB snapshot`;
+        el.title = `${d.local_dir} (journal + portable DB snapshot)`;
+      } catch (e) {
+        el.textContent = '📁 Local mirror: unavailable';
+        el.style.background = '#fef2f2';
+        el.style.color = '#b91c1c';
+      }
+    }
+
+    function registerOfflineShell() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+    }
 
     // ==========================================
     // 0. LOCAL STORAGE CACHING & INSTANT DATA SYNC
@@ -1420,14 +1546,18 @@
       }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      loadLocalMasterCache();
+    document.addEventListener('DOMContentLoaded', async () => {
+      registerOfflineShell();
+      await syncServerTime();
       setToToday();
+      loadLocalMasterCache();
       loadMasterData();
       loadApprovalQueue();
       loadArchiveList();
       checkDataRetention();
       loadMonthlyBillSummary();
+      loadMirrorStatus();
+      setInterval(() => { syncServerTime(); loadMirrorStatus(); }, 60000);
 
       // Keyboard shortcut Alt+N for next dealer
       document.addEventListener('keydown', (e) => {
@@ -1439,8 +1569,8 @@
     });
 
     function setToToday() {
-      // Automatic current date
-      const today = new Date().toLocaleDateString('en-CA');
+      // Server date is authoritative so every device picks the same day.
+      const today = todayStr();
       document.getElementById('tx-date').value = today;
       document.getElementById('export-cycle-date').value = today;
       onDateChanged();
@@ -1644,8 +1774,8 @@
         item.className = 'autocomplete-item' + (idx === 0 ? ' active' : '');
         const dName = (d.dealer_name || '').toUpperCase();
         item.innerHTML = `
-          <span><strong style="text-transform: uppercase;">${dName}</strong></span>
-          <span style="font-size:0.75rem; color:#64748b;">${d.location || 'Hosur'}</span>
+          <span><strong style="text-transform: uppercase;">${esc(dName)}</strong></span>
+          <span style="font-size:0.75rem; color:#64748b;">${esc(d.location || 'Hosur')}</span>
         `;
         const selectHandler = (ev) => {
           if (ev) ev.preventDefault();
@@ -1662,7 +1792,7 @@
         addNewItem.style.background = '#f0fdf4';
         addNewItem.style.borderTop = matches.length > 0 ? '1px dashed #cbd5e1' : 'none';
         addNewItem.innerHTML = `
-          <span style="color:#166534; font-weight:700;">➕ Save New Dealer: <strong>${q}</strong></span>
+          <span style="color:#166534; font-weight:700;">➕ Save New Dealer: <strong>${esc(q)}</strong></span>
           <span style="font-size:0.75rem; color:#15803d; font-weight:600;">(Auto-stores to DB)</span>
         `;
         const addHandler = async (ev) => {
@@ -1771,7 +1901,7 @@
         const item = document.createElement('div');
         item.className = 'autocomplete-item' + (idx === 0 ? ' active' : '');
         item.innerHTML = `
-          <span><strong>${f.flower_name}</strong> <span class="code-badge" style="font-size:0.75rem;">${pCode}</span></span>
+          <span><strong>${esc(f.flower_name)}</strong> <span class="code-badge" style="font-size:0.75rem;">${esc(pCode)}</span></span>
         `;
         const selectHandler = (ev) => {
           if (ev) ev.preventDefault();
@@ -1789,7 +1919,7 @@
         addNewItem.style.borderTop = matches.length > 0 ? '1px dashed #cbd5e1' : 'none';
         const displayCap = query.trim();
         addNewItem.innerHTML = `
-          <span style="color:#9d174d; font-weight:700;">➕ Save New Variety: <strong>${displayCap}</strong></span>
+          <span style="color:#9d174d; font-weight:700;">➕ Save New Variety: <strong>${esc(displayCap)}</strong></span>
           <span style="font-size:0.75rem; color:#be185d; font-weight:600;">(Auto-stores to DB)</span>
         `;
         const addHandler = async (ev) => {
@@ -1866,13 +1996,13 @@
     });
 
     // ==========================================
-    // 3. LIVE CALCULATION (LESSED QTY * RATE = AMOUNT)
+    // 3. LIVE CALCULATION (GROSS -> LESS -> NET)
     // ==========================================
     async function updateLiveCalc() {
       const qty = document.getElementById('qty-input').value.trim();
       const rate = document.getElementById('rate-input').value;
       if (!qty || !rate) {
-        document.getElementById('calc-orig').textContent = '0.0 kg';
+        document.getElementById('calc-orig').textContent = 'Gross 0.0 · Less 0.0 · Net 0.0 kg';
         document.getElementById('calc-rate').textContent = '₹' + (parseFloat(rate) || 0).toFixed(2);
         document.getElementById('calc-total').textContent = '₹0.00';
         return;
@@ -1882,11 +2012,12 @@
         const res = await fetch('/api/calculate', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: false })
+          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
         });
         const d = await res.json();
         if (d.original_quantity !== undefined) {
-          document.getElementById('calc-orig').textContent = d.original_quantity.toFixed(1) + ' kg';
+          document.getElementById('calc-orig').textContent =
+            `Gross ${d.original_quantity.toFixed(1)} · Less ${d.reduction_quantity.toFixed(1)} · Net ${d.billable_quantity.toFixed(1)} kg`;
           document.getElementById('calc-rate').textContent = '₹' + d.rate_per_unit.toFixed(2);
           document.getElementById('calc-total').textContent = '₹' + d.amount.toFixed(2);
         }
@@ -1938,7 +2069,7 @@
         print_code: printCode || null,
         quantity: qtyStr,
         rate: rateVal,
-        apply_reduction: false, // client enters lessed qty directly
+        apply_reduction: true, // gross weight entered; 10-kg less applied automatically
         payment_type: 'CREDIT',
         party_type: 'DEALER'
       };
@@ -1952,6 +2083,7 @@
         const data = await res.json();
 
         if (data.transaction_id) {
+          playChime('success');
           lastAddedTxId = data.transaction_id;
 
           // AUTO-SAVE / UPDATE DEALER IN MASTER CACHE
@@ -2010,7 +2142,7 @@
           document.getElementById('flower-code-hidden').value = '';
           document.getElementById('qty-input').value = '';
           document.getElementById('rate-input').value = '';
-          document.getElementById('calc-orig').textContent = '0.0 kg';
+          document.getElementById('calc-orig').textContent = 'Gross 0.0 · Less 0.0 · Net 0.0 kg';
           document.getElementById('calc-rate').textContent = '₹0.00';
           document.getElementById('calc-total').textContent = '₹0.00';
 
@@ -2020,9 +2152,11 @@
           // Refresh daily records table
           await loadDailyRecords();
         } else {
+          playChime('error');
           alert('Error adding dealer entry: ' + (data.error || 'Failed to save'));
         }
       } catch (err) {
+        playChime('error');
         alert('Network or server error: ' + err.message);
       }
     }
@@ -2048,6 +2182,7 @@
     // ==========================================
     function renderDailyRecordsTable(data, dateVal) {
       const records = data.records || [];
+      window.lastLoadedDailyRecords = records;
       const batch = data.batch || {};
       const tbody = document.getElementById('daily-records-body');
       const tfoot = document.getElementById('daily-records-foot');
@@ -2066,7 +2201,7 @@
       badge.textContent = currentBatchStatus;
 
       if (currentBatchStatus === 'AUTHENTICATED') {
-        authInfo.textContent = `✓ Authenticated & Verified by ${batch.authenticated_by || 'Owner'} on ${new Date(batch.authenticated_at).toLocaleTimeString('en-IN')}`;
+        authInfo.textContent = `✓ Authenticated & Verified by ${batch.authenticated_by || 'Owner'} on ${new Date(batch.authenticated_at).toLocaleTimeString('en-IN', { timeZone: SERVER_TZ })}`;
         saveBtn.style.display = 'none';
         authBtn.style.display = 'none';
       } else if (currentBatchStatus === 'SAVED') {
@@ -2086,8 +2221,8 @@
       if (records.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="7" style="text-align: center; color: var(--muted); padding: 2rem;">
-              No dealer records added for ${dateVal} yet. Enter dealer data above and click <strong>➕ Add to Bill</strong>.
+            <td colspan="9" style="text-align: center; color: var(--muted); padding: 2rem;">
+              No dealer records added for ${esc(dateVal)} yet. Enter dealer data above and click <strong>➕ Add to Bill</strong>.
             </td>
           </tr>
         `;
@@ -2107,12 +2242,14 @@
 
         tr.innerHTML = `
           <td class="mono font-bold" style="font-size: 0.95rem; color: var(--primary-dark); text-align: center;">${slDisplay}</td>
-          <td><code>#${r.transaction_number}</code></td>
-          <td><strong style="text-transform: uppercase;">${(r.party_name_snapshot || '').toUpperCase()}</strong></td>
-          <td>${r.flower_name_snapshot} <span class="code-badge">${pCode}</span></td>
-          <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 0.95rem;">${r.original_quantity.toFixed(1)}</td>
-          <td class="mono" style="text-align: right;">₹${r.rate_per_unit.toFixed(2)}</td>
-          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1rem;">₹${r.amount.toFixed(2)}</td>
+          <td><code>#${esc(r.transaction_number)}</code></td>
+          <td><strong style="text-transform: uppercase;">${esc((r.party_name_snapshot || '').toUpperCase())}</strong></td>
+          <td>${esc(r.flower_name_snapshot)} <span class="code-badge">${esc(pCode)}</span></td>
+          <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 0.95rem;">${Number(r.original_quantity || 0).toFixed(1)}</td>
+          <td class="mono" style="text-align: right; color: var(--danger);">${Number(r.reduction_quantity || 0).toFixed(1)}</td>
+          <td class="mono font-bold" style="text-align: right;">${Number(r.billable_quantity || 0).toFixed(1)}</td>
+          <td class="mono" style="text-align: right;">₹${Number(r.rate_per_unit || 0).toFixed(2)}</td>
+          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1rem;">₹${Number(r.amount || 0).toFixed(2)}</td>
         `;
         tbody.appendChild(tr);
       });
@@ -2122,6 +2259,8 @@
       tfoot.style.display = 'table-footer-group';
       document.getElementById('foot-count').textContent = summary.item_count || records.length;
       document.getElementById('foot-gross').textContent = (summary.total_gross || 0).toFixed(1) + ' kg';
+      document.getElementById('foot-less').textContent = (summary.total_less || 0).toFixed(1) + ' kg';
+      document.getElementById('foot-net').textContent = (summary.total_net || 0).toFixed(1) + ' kg';
       document.getElementById('foot-amount').textContent = '₹' + (summary.total_amount || 0).toFixed(2);
     }
 
@@ -2171,7 +2310,7 @@
     // Authenticate Daily Batch (Owner authorization)
     async function authenticateDayRecord() {
       const dateVal = document.getElementById('tx-date').value;
-      if (!confirm(`🛡️ Confirm Owner Authentication for ${dateVal}?\nThis verifies all mandi sales and locks the records.`)) return;
+      if (!confirm(`🛡️ Confirm Owner verification for ${dateVal}?\nThis marks the day verified. Any later correction is permanently recorded in history.`)) return;
 
       try {
         const res = await fetch('/api/daily-batch/authenticate', {
@@ -2181,7 +2320,7 @@
         });
         const d = await res.json();
         if (d.success) {
-          alert(`🛡️ Authenticated and locked by Owner for ${dateVal}!`);
+          alert(`🛡️ Verified by Owner for ${dateVal}. Later corrections keep full history.`);
           loadDailyRecords();
           loadDealerSections();
         }
@@ -2202,7 +2341,7 @@
       if (sections.length === 0) {
         container.innerHTML = `
           <div style="text-align: center; color: var(--muted); padding: 3rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px;">
-            No dealer records to display for ${dateVal}.
+            No dealer records to display for ${esc(dateVal)}.
           </div>
         `;
         return;
@@ -2218,12 +2357,14 @@
           return `
             <tr class="clickable-row" onclick="openRowEditModal('${it.transaction_id}')" title="Click to edit or reassign this line item">
               <td class="mono font-bold">${sl}</td>
-              <td><code>#${it.transaction_number}</code></td>
-              <td>${it.flower_name_snapshot}</td>
-              <td><span class="code-badge" style="font-size:0.9rem;">${pCode}</span></td>
-              <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${it.original_quantity.toFixed(1)}</td>
-              <td class="mono" style="text-align: right;">₹${it.rate_per_unit.toFixed(2)}</td>
-              <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${it.amount.toFixed(2)}</td>
+              <td><code>#${esc(it.transaction_number)}</code></td>
+              <td>${esc(it.flower_name_snapshot)}</td>
+              <td><span class="code-badge" style="font-size:0.9rem;">${esc(pCode)}</span></td>
+              <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${Number(it.original_quantity || 0).toFixed(1)}</td>
+              <td class="mono" style="text-align: right; color: var(--danger);">${Number(it.reduction_quantity || 0).toFixed(1)}</td>
+              <td class="mono font-bold" style="text-align: right;">${Number(it.billable_quantity || 0).toFixed(1)}</td>
+              <td class="mono" style="text-align: right;">₹${Number(it.rate_per_unit || 0).toFixed(2)}</td>
+              <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${Number(it.amount || 0).toFixed(2)}</td>
             </tr>
           `;
         }).join('');
@@ -2231,16 +2372,19 @@
         secDiv.innerHTML = `
           <div class="dealer-section-header">
             <h4>
-              <span class="sl-badge" style="background:var(--primary); color:white; padding:2px 8px; border-radius:4px; font-family:'JetBrains Mono';">Sl #${sec.serial_no || sec.dealer_serial_no || '-'}</span>
-              <span style="text-transform: uppercase;">${(sec.dealer_name || '').toUpperCase()}</span>
+              <span class="sl-badge" style="background:var(--primary); color:white; padding:2px 8px; border-radius:4px; font-family:'JetBrains Mono';">Sl #${esc(sec.serial_no || sec.dealer_serial_no || '-')}</span>
+              <span style="text-transform: uppercase;">${esc((sec.dealer_name || '').toUpperCase())}</span>
             </h4>
             <div style="display: flex; gap: 0.75rem; align-items: center;">
               <span style="font-size: 0.85rem; color: #475569;">
                 <strong>${sec.items.length}</strong> ${sec.items.length === 1 ? 'Variety' : 'Varieties'} &nbsp;|&nbsp;
-                Total Qty: <strong>${sec.total_gross.toFixed(1)} kg</strong> &nbsp;|&nbsp;
-                Total: <strong style="color:var(--primary-dark); font-size:1.05rem;">₹${sec.total_amount.toFixed(2)}</strong>
+                Gross: <strong>${Number(sec.total_gross || 0).toFixed(1)} kg</strong> &nbsp;|&nbsp;
+                Less: <strong>${Number(sec.total_less || 0).toFixed(1)} kg</strong> &nbsp;|&nbsp;
+                Net: <strong>${Number(sec.total_net || 0).toFixed(1)} kg</strong> &nbsp;|&nbsp;
+                Total: <strong style="color:var(--primary-dark); font-size:1.05rem;">₹${Number(sec.total_amount || 0).toFixed(2)}</strong>
               </span>
-              <button class="btn btn-sm btn-outline" onclick="printSingleDealer('${sec.dealer_id}')">🖨️ Print Slip</button>
+              <button class="btn btn-sm btn-outline" onclick="printSingleDealer('${esc(sec.dealer_id)}')">🖨️ Print Slip</button>
+              <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; height: 28px; padding: 2px 8px; font-size: 0.74rem;" onclick="shareSectionOnWhatsApp('${esc(sec.dealer_name)}', '${esc(dateVal)}')">📱 WhatsApp</button>
             </div>
           </div>
           <div class="table-responsive" style="margin: 0;">
@@ -2251,7 +2395,9 @@
                   <th>Bill #</th>
                   <th>Particulars (Variety)</th>
                   <th>Print Code</th>
-                  <th style="text-align: right;">Qty (kg)</th>
+                  <th style="text-align: right;">Gross (kg)</th>
+                  <th style="text-align: right;">Less (kg)</th>
+                  <th style="text-align: right;">Net (kg)</th>
                   <th style="text-align: right;">Rate (₹)</th>
                   <th style="text-align: right;">Amount (₹)</th>
                 </tr>
@@ -2260,9 +2406,11 @@
               <tfoot>
                 <tr>
                   <td colspan="4" style="text-align: right;">Dealer Bill Total:</td>
-                  <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${sec.total_gross.toFixed(1)} kg</td>
+                  <td class="mono font-bold" style="text-align: right; color: var(--accent-dark);">${Number(sec.total_gross || 0).toFixed(1)} kg</td>
+                  <td class="mono" style="text-align: right; color: var(--danger);">${Number(sec.total_less || 0).toFixed(1)} kg</td>
+                  <td class="mono font-bold" style="text-align: right;">${Number(sec.total_net || 0).toFixed(1)} kg</td>
                   <td></td>
-                  <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1.05rem;">₹${sec.total_amount.toFixed(2)}</td>
+                  <td class="mono font-bold" style="text-align: right; color: var(--primary-dark); font-size: 1.05rem;">₹${Number(sec.total_amount || 0).toFixed(2)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -2276,6 +2424,10 @@
     function openRowEditModal(txId) {
       const tx = activeTxCache[txId];
       if (!tx) return;
+      if (tx.bill_status === 'CANCELLED') {
+        alert('This entry is voided. Its record and history are retained; it cannot be edited.');
+        return;
+      }
 
       document.getElementById('edit-modal-tx-id').value = txId;
       document.getElementById('edit-modal-bill-badge').textContent = `Bill #${tx.transaction_number}`;
@@ -2300,6 +2452,7 @@
 
       document.getElementById('edit-modal-qty').value = tx.original_quantity;
       document.getElementById('edit-modal-rate').value = tx.rate_per_unit;
+      document.getElementById('edit-modal-reason').value = '';
 
       updateEditModalCalc();
       document.getElementById('modal-row-edit').classList.add('active');
@@ -2333,7 +2486,7 @@
         const item = document.createElement('div');
         item.className = 'autocomplete-item';
         const dName = (d.dealer_name || '').toUpperCase();
-        item.innerHTML = `<span><strong style="text-transform: uppercase;">${dName}</strong></span><span style="font-size:0.75rem; color:#64748b;">${d.location || 'Hosur'}</span>`;
+        item.innerHTML = `<span><strong style="text-transform: uppercase;">${esc(dName)}</strong></span><span style="font-size:0.75rem; color:#64748b;">${esc(d.location || 'Hosur')}</span>`;
         item.onclick = () => {
           document.getElementById('edit-modal-dealer-name').value = dName;
           box.style.display = 'none';
@@ -2358,7 +2511,8 @@
       const rate = document.getElementById('edit-modal-rate').value;
       if (!qty || !rate) {
         document.getElementById('edit-modal-calc-gross').textContent = '0.0 kg';
-        document.getElementById('edit-modal-calc-rate').textContent = '₹0.00';
+        document.getElementById('edit-modal-calc-less').textContent = '0.0 kg';
+        document.getElementById('edit-modal-calc-net').textContent = '0.0 kg';
         document.getElementById('edit-modal-calc-amount').textContent = '₹0.00';
         return;
       }
@@ -2366,13 +2520,13 @@
         const res = await fetch('/api/calculate', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: false })
+          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
         });
         const d = await res.json();
         if (d.original_quantity !== undefined) {
-          const displayQty = d.billable_quantity !== undefined ? d.billable_quantity : d.original_quantity;
-          document.getElementById('edit-modal-calc-gross').textContent = displayQty.toFixed(1) + ' kg';
-          document.getElementById('edit-modal-calc-rate').textContent = '₹' + parseFloat(rate).toFixed(2);
+          document.getElementById('edit-modal-calc-gross').textContent = d.original_quantity.toFixed(1) + ' kg';
+          document.getElementById('edit-modal-calc-less').textContent = d.reduction_quantity.toFixed(1) + ' kg';
+          document.getElementById('edit-modal-calc-net').textContent = d.billable_quantity.toFixed(1) + ' kg';
           document.getElementById('edit-modal-calc-amount').textContent = '₹' + d.amount.toFixed(2);
         }
       } catch (e) {}
@@ -2390,6 +2544,12 @@
       const printCode = fOpt ? fOpt.dataset.code : '';
       const qty = document.getElementById('edit-modal-qty').value.trim();
       const rate = parseFloat(document.getElementById('edit-modal-rate').value) || 0;
+      const reason = document.getElementById('edit-modal-reason').value.trim();
+
+      if (!reason) {
+        alert('Please enter a short reason for this correction. It is stored permanently in the history.');
+        return;
+      }
 
       const payload = {
         serial_no: serialNo,
@@ -2399,7 +2559,8 @@
         print_code: printCode,
         quantity: qty,
         rate: rate,
-        apply_reduction: false,
+        reason: reason,
+        apply_reduction: true,
         operator: 'OPERATOR'
       };
 
@@ -2450,25 +2611,30 @@
       }
     }
 
-    async function deleteFromEditModal() {
+    async function voidFromEditModal() {
       const txId = document.getElementById('edit-modal-tx-id').value;
       const sl = document.getElementById('edit-modal-serial-no').value;
       const dealer = document.getElementById('edit-modal-dealer-name').value;
-      if (!confirm(`Are you sure you want to delete entry Sl #${sl} for ${dealer}?`)) return;
+      const reason = prompt(`Void entry Sl #${sl} for ${dealer}?\n\nThe record and its full history are kept permanently and marked CANCELLED. Enter a reason:`, 'Correction / cancelled sale');
+      if (reason === null) return;
+      if (!reason.trim()) {
+        alert('A reason is required to void an entry.');
+        return;
+      }
 
       try {
-        const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+        const res = await fetch(`/api/transactions/${txId}?reason=${encodeURIComponent(reason.trim())}`, { method: 'DELETE' });
         const d = await res.json();
         if (d.success) {
           closeRowEditModal();
           loadDailyRecords();
           loadDealerSections();
-          fetchNextSerialNo(document.getElementById('tx-date').value);
+          loadLedgerData();
         } else {
-          alert('Failed to delete entry');
+          alert('Failed to void entry: ' + (d.error || 'Server error'));
         }
       } catch (e) {
-        alert('Delete error: ' + e.message);
+        alert('Void error: ' + e.message);
       }
     }
 
@@ -2516,23 +2682,80 @@
       }
     }
 
-    async function deleteDailyRecord(txId, slNo, dealerName) {
-      const confirmMsg = `Delete entry ${slNo ? 'Sl #' + slNo : ''} (${dealerName})?`;
-      if (!confirm(confirmMsg)) return;
+    async function voidDailyRecord(txId, slNo, dealerName) {
+      const reason = prompt(`Void entry ${slNo ? 'Sl #' + slNo : ''} (${dealerName})?\n\nThe record is retained and marked CANCELLED. Enter a reason:`, 'Correction / cancelled sale');
+      if (reason === null) return;
+      if (!reason.trim()) {
+        alert('A reason is required to void an entry.');
+        return;
+      }
 
       try {
-        const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+        const res = await fetch(`/api/transactions/${txId}?reason=${encodeURIComponent(reason.trim())}`, { method: 'DELETE' });
         const d = await res.json();
         if (d.success) {
           loadDailyRecords();
           loadDealerSections();
-          fetchNextSerialNo(document.getElementById('tx-date').value);
+          loadLedgerData();
         } else {
-          alert('Failed to delete transaction.');
+          alert('Failed to void transaction: ' + (d.error || 'Server error'));
         }
       } catch (e) {
-        alert('Delete error: ' + e.message);
+        alert('Void error: ' + e.message);
       }
+    }
+
+    // Permanent revision history viewer
+    async function showTransactionHistory(txId) {
+      try {
+        const res = await fetch(`/api/revisions?transaction_id=${encodeURIComponent(txId)}`);
+        const data = await res.json();
+        const revisions = data.revisions || [];
+        const box = document.getElementById('history-content');
+        if (revisions.length === 0) {
+          box.innerHTML = '<p style="color: var(--muted);">No revision history found.</p>';
+        } else {
+          box.innerHTML = revisions.map(rev => {
+            const before = rev.before && rev.before.transaction ? rev.before.transaction : {};
+            const after = rev.after && rev.after.transaction ? rev.after.transaction : {};
+            const beforeLine = rev.before && rev.before.lines && rev.before.lines[0] ? rev.before.lines[0] : {};
+            const afterLine = rev.after && rev.after.lines && rev.after.lines[0] ? rev.after.lines[0] : {};
+            const money = v => '₹' + Number(v || 0).toFixed(2);
+            return `
+              <div style="border: 1px solid var(--border); border-radius: 8px; padding: 0.75rem; margin-bottom: 0.65rem; background: #f8fafc;">
+                <div style="display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                  <strong>Revision ${esc(rev.revision_number)} · ${esc(rev.action)}</strong>
+                  <span style="font-size: 0.78rem; color: var(--muted);">${esc(new Date(rev.created_at).toLocaleString('en-IN', { timeZone: SERVER_TZ }))} · ${esc(rev.actor)}</span>
+                </div>
+                <div style="font-size: 0.8rem; color: #475569; margin-top: 0.35rem;"><em>Reason:</em> ${esc(rev.reason || '—')}</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; font-size: 0.8rem;">
+                  <div>
+                    <div style="font-weight: 700; color: var(--danger); margin-bottom: 2px;">Before</div>
+                    <div>Dealer: ${esc(before.party_name_snapshot || '—')}</div>
+                    <div>Variety: ${esc(beforeLine.flower_name_snapshot || '—')}</div>
+                    <div>Gross: ${Number(beforeLine.original_quantity || 0).toFixed(1)} kg · Less: ${Number(beforeLine.reduction_quantity || 0).toFixed(1)} kg · Net: ${Number(beforeLine.billable_quantity || 0).toFixed(1)} kg</div>
+                    <div>Rate: ${money(beforeLine.rate_per_unit)} · Total: ${money(before.total_amount)} · Status: ${esc(before.bill_status || '—')}</div>
+                  </div>
+                  <div>
+                    <div style="font-weight: 700; color: #047857; margin-bottom: 2px;">After</div>
+                    <div>Dealer: ${esc(after.party_name_snapshot || '—')}</div>
+                    <div>Variety: ${esc(afterLine.flower_name_snapshot || '—')}</div>
+                    <div>Gross: ${Number(afterLine.original_quantity || 0).toFixed(1)} kg · Less: ${Number(afterLine.reduction_quantity || 0).toFixed(1)} kg · Net: ${Number(afterLine.billable_quantity || 0).toFixed(1)} kg</div>
+                    <div>Rate: ${money(afterLine.rate_per_unit)} · Total: ${money(after.total_amount)} · Status: ${esc(after.bill_status || '—')}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+        document.getElementById('modal-history').classList.add('active');
+      } catch (e) {
+        alert('Could not load history: ' + e.message);
+      }
+    }
+
+    function closeHistoryModal() {
+      document.getElementById('modal-history').classList.remove('active');
     }
 
     // Ledger History
@@ -2552,25 +2775,26 @@
       data.forEach(r => {
         activeTxCache[r.transaction_id] = r;
         const tr = document.createElement('tr');
-        const badgeCls = r.bill_status === 'ACKNOWLEDGED' ? 'badge-acknowledged' : (r.bill_status === 'SETTLED' ? 'badge-settled' : 'badge-pending');
-        const pCode = r.print_code_snapshot || r.flower_name_snapshot[0].toUpperCase();
+        const badgeCls = r.bill_status === 'ACKNOWLEDGED' ? 'badge-acknowledged' : (r.bill_status === 'SETTLED' ? 'badge-settled' : (r.bill_status === 'CANCELLED' ? 'badge-cancelled' : 'badge-pending'));
+        const pCode = r.print_code_snapshot || (r.flower_name_snapshot ? r.flower_name_snapshot[0].toUpperCase() : 'F');
 
         tr.innerHTML = `
-          <td>${r.transaction_date}</td>
-          <td class="mono"><strong>${r.dealer_serial_no || '-'}</strong></td>
-          <td><code>#${r.transaction_number}</code></td>
-          <td><strong>${r.party_name_snapshot}</strong></td>
-          <td>${r.flower_name_snapshot}</td>
-          <td><span class="code-badge">${pCode}</span></td>
-          <td class="mono" style="text-align: right;">${r.original_quantity.toFixed(1)}</td>
-          <td class="mono" style="text-align: right; color: var(--danger);">${r.reduction_quantity.toFixed(1)}</td>
-          <td class="mono font-bold" style="text-align: right;">${r.billable_quantity.toFixed(1)}</td>
-          <td class="mono" style="text-align: right;">₹${r.rate_per_unit.toFixed(1)}</td>
-          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${r.amount.toFixed(2)}</td>
-          <td><span class="badge-status ${badgeCls}">${r.bill_status}</span></td>
+          <td>${esc(r.transaction_date)}</td>
+          <td class="mono"><strong>${esc(r.dealer_serial_no || '-')}</strong></td>
+          <td><code>#${esc(r.transaction_number)}</code></td>
+          <td><strong>${esc(r.party_name_snapshot)}</strong></td>
+          <td>${esc(r.flower_name_snapshot)}</td>
+          <td><span class="code-badge">${esc(pCode)}</span></td>
+          <td class="mono" style="text-align: right;">${Number(r.original_quantity || 0).toFixed(1)}</td>
+          <td class="mono" style="text-align: right; color: var(--danger);">${Number(r.reduction_quantity || 0).toFixed(1)}</td>
+          <td class="mono font-bold" style="text-align: right;">${Number(r.billable_quantity || 0).toFixed(1)}</td>
+          <td class="mono" style="text-align: right;">₹${Number(r.rate_per_unit || 0).toFixed(1)}</td>
+          <td class="mono font-bold" style="text-align: right; color: var(--primary-dark);">₹${Number(r.amount || 0).toFixed(2)}</td>
+          <td><span class="badge-status ${badgeCls}">${esc(r.bill_status)}</span></td>
           <td style="white-space: nowrap;">
             <button class="btn btn-sm btn-outline" onclick="openReassignModal('${r.transaction_id}')">🔄 Reassign</button>
-            <button class="btn btn-sm btn-outline" style="color: var(--primary);" onclick="openChangeRequestModal('${r.transaction_id}')">✏️ Edit</button>
+            <button class="btn btn-sm btn-outline" style="color: var(--primary);" onclick="openChangeRequestModal('${r.transaction_id}')">✏️ Request Change</button>
+            <button class="btn btn-sm btn-outline" onclick="showTransactionHistory('${r.transaction_id}')">🕘 History</button>
           </td>
         `;
         tbody.appendChild(tr);
@@ -2647,14 +2871,14 @@
       reqs.forEach(r => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td><strong>#${r.transaction_number}</strong></td>
-          <td><strong>${r.party_name_snapshot}</strong></td>
-          <td>${r.flower_name_snapshot}</td>
-          <td><code>${r.field_name}</code></td>
-          <td class="mono" style="color: var(--danger);">${r.old_value}</td>
-          <td class="mono font-bold" style="color: var(--accent);">${r.proposed_value}</td>
-          <td>${r.reason}</td>
-          <td>${r.requested_by}</td>
+          <td><strong>#${esc(r.transaction_number)}</strong></td>
+          <td><strong>${esc(r.party_name_snapshot)}</strong></td>
+          <td>${esc(r.flower_name_snapshot)}</td>
+          <td><code>${esc(r.field_name)}</code></td>
+          <td class="mono" style="color: var(--danger);">${esc(r.old_value)}</td>
+          <td class="mono font-bold" style="color: var(--accent);">${esc(r.proposed_value)}</td>
+          <td>${esc(r.reason)}</td>
+          <td>${esc(r.requested_by)}</td>
           <td style="white-space: nowrap;">
             <button class="btn btn-sm btn-success" onclick="reviewRequest('${r.request_id}', 'APPROVED')">✓ Approve</button>
             <button class="btn btn-sm btn-danger" onclick="reviewRequest('${r.request_id}', 'REJECTED')">✕ Reject</button>
@@ -2698,16 +2922,16 @@
         const tr = document.createElement('tr');
         const shortHash = r.file_hash.substring(0, 12) + '...';
         tr.innerHTML = `
-          <td><strong>${r.cycle_id}</strong></td>
-          <td><span class="badge" style="background:#0284c7; color:white; font-size:0.7rem; padding:2px 6px; border-radius:4px;">${r.export_type}</span></td>
+          <td><strong>${esc(r.cycle_id)}</strong></td>
+          <td><span class="badge" style="background:#0284c7; color:white; font-size:0.7rem; padding:2px 6px; border-radius:4px;">${esc(r.export_type)}</span></td>
           <td><code>v${String(r.version).padStart(3, '0')}</code></td>
-          <td class="mono">${r.file_name}</td>
-          <td class="mono">${r.row_count}</td>
-          <td class="mono font-bold">₹${r.total_amount.toFixed(2)}</td>
-          <td><code title="${r.file_hash}">${shortHash}</code> ✓</td>
-          <td>${new Date(r.created_at).toLocaleString('en-IN')}</td>
+          <td class="mono">${esc(r.file_name)}</td>
+          <td class="mono">${esc(r.row_count)}</td>
+          <td class="mono font-bold">₹${Number(r.total_amount || 0).toFixed(2)}</td>
+          <td><code title="${esc(r.file_hash)}">${esc(shortHash)}</code> ✓</td>
+          <td>${esc(new Date(r.created_at).toLocaleString('en-IN', { timeZone: SERVER_TZ }))}</td>
           <td>
-            <a href="/api/archive/download?id=${r.export_id}" class="btn btn-sm btn-outline" download>⬇️ Download</a>
+            <a href="/api/archive/download?id=${encodeURIComponent(r.export_id)}" class="btn btn-sm btn-outline" download>⬇️ Download</a>
           </td>
         `;
         tbody.appendChild(tr);
@@ -2799,20 +3023,19 @@
     };
 
     function getCurrentCycleInfo() {
-      const now = new Date();
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      const day = now.getDate();
+      const base = todayStr();
+      const [year, month, day] = base.split('-').map(Number);
+      const monthStr = String(month).padStart(2, '0');
       const half = day <= 15 ? 'H1' : 'H2';
-      const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+      const lastDay = new Date(year, month, 0).getDate();
       const startDay = half === 'H1' ? '01' : '16';
       const endDay = half === 'H1' ? '15' : String(lastDay).padStart(2, '0');
-      const cycleId = `${year}-${month}-${half}`;
-      const startDate = `${year}-${month}-${startDay}`;
-      const endDate = `${year}-${month}-${endDay}`;
-      const display = `${half === 'H1' ? '1st Half Cycle' : '2nd Half Cycle'} (${startDay}-${month}-${year} to ${endDay}-${month}-${year})`;
-      const cycleDate = getCycleFormattedEndDate(year, month, half);
-      return { year, month, half, cycleId, startDate, endDate, display, cycleDate };
+      const cycleId = `${year}-${monthStr}-${half}`;
+      const startDate = `${year}-${monthStr}-${startDay}`;
+      const endDate = `${year}-${monthStr}-${endDay}`;
+      const display = `${half === 'H1' ? '1st Half Cycle' : '2nd Half Cycle'} (${startDay}-${monthStr}-${year} to ${endDay}-${monthStr}-${year})`;
+      const cycleDate = getCycleFormattedEndDate(year, monthStr, half);
+      return { year, month: monthStr, half, cycleId, startDate, endDate, display, cycleDate };
     }
 
     function getTakenBills(cycleId) {
@@ -3102,127 +3325,134 @@
           return;
         }
 
-        // Strict Single-Occurrence Layout:
-        // NEVER repeat the same person on left and right!
-        // If 1 person (or single odd one at the end): print on LEFT only, leave RIGHT blank!
+        // Save current dealer map globally for 1-tap WhatsApp sharing
+        window.currentPrintDealerMap = dealerMap;
+
+        // Plan A4 sheets with multi-page dealer continuation and 2-dealers-per-sheet pairing
+        const plannedSheets = planA4PrintSheets(dealersToPrint);
+        const totalSheets = plannedSheets.length;
+
         let sheetsPreviewHtml = '';
         let printSheetsHtml = '';
 
-        if (dealersToPrint.length === 1) {
-          const d = dealersToPrint[0];
-          const isTaken = takenList.includes(d.name);
-          const leftHtml = renderHalfSheetBill(d.name, d.items, printState.displayName, isTaken, printState.cycleDate);
+        plannedSheets.forEach((sheet, sIdx) => {
+          const sheetNum = sIdx + 1;
+          const isLast = (sheetNum === totalSheets);
+          const leftP = sheet.left;
+          const rightP = sheet.right;
 
-          const sheet = `
-            <div class="a4-sheet" style="page-break-after: avoid; break-after: avoid;">
-              <div class="half-sheet-bill">${leftHtml}</div>
-              <div class="half-sheet-bill-blank"></div>
-            </div>
-          `;
-          sheetsPreviewHtml = `
-            <div style="margin-bottom: 20px;">
-              <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                <span>📄 Single Dealer A4 Sheet (Left: <strong>${d.name}</strong> | Right: Blank / Empty)</span>
+          const leftTaken = takenList.includes(leftP.dealerName);
+          const rightTaken = rightP ? takenList.includes(rightP.dealerName) : false;
+
+          const leftHtml = renderHalfSheetBill(leftP.dealerName, leftP, printState.displayName, leftTaken, printState.cycleDate);
+          let rightPreviewHtml = '';
+          let rightPrintHtml = '';
+
+          if (rightP) {
+            const rightHtml = renderHalfSheetBill(rightP.dealerName, rightP, printState.displayName, rightTaken, printState.cycleDate);
+            rightPreviewHtml = `<div class="half-sheet-bill">${rightHtml}</div>`;
+            rightPrintHtml = `<div class="half-sheet-bill">${rightHtml}</div>`;
+          } else {
+            rightPreviewHtml = `
+              <div class="half-sheet-bill-blank">
+                <div style="text-align: center; color: #94a3b8; font-size: 0.82rem; font-style: italic;">
+                  📄 (Right Half Sheet Blank — No Duplicate Bill)
+                </div>
+              </div>
+            `;
+            rightPrintHtml = `<div class="half-sheet-bill-blank"></div>`;
+          }
+
+          // Header Bar for this A4 Sheet in the Preview
+          let headerBarHtml = '';
+          if (sheet.type === 'SAME_DEALER_CONTINUATION') {
+            headerBarHtml = `
+              <div style="background: #eff6ff; border: 1.5px solid #93c5fd; padding: 7px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #1e3a8a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <span style="font-size: 0.76rem; padding: 2px 8px; border-radius: 4px; ${isTaken ? 'background: #ecfdf5; color: #047857; border: 1px solid #86efac;' : 'background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;'}">
-                    ${isTaken ? '✅ Already Taken / Printed' : '⏳ Ready to Take'}
+                  <span>📄 Multi-Page Dealer Continuation Sheet ${sheetNum} of ${totalSheets}: <strong>${esc(leftP.dealerName)}</strong> (Left: Page ${leftP.pageNum}/${leftP.totalPages} · Sl ${leftP.startSlNo}..${leftP.startSlNo + leftP.items.length - 1} | Right: Contd. Page ${rightP.pageNum}/${rightP.totalPages} · Sl ${rightP.startSlNo}..${rightP.startSlNo + rightP.items.length - 1} with 15-Day Grand Total &amp; Signatory)</span>
+                  <span style="font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; ${leftTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
+                    ${leftTaken ? '✅ Taken' : '⏳ Ready'}
                   </span>
-                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 2px 8px; height: 24px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${d.name}')">
-                    ${isTaken ? 'Mark Untaken' : 'Mark Taken'}
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.7rem; padding: 2px 8px; height: 24px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${esc(leftP.dealerName)}')">
+                    ${leftTaken ? 'Mark Untaken' : 'Mark Taken'}
+                  </button>
+                  <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; font-size: 0.72rem; padding: 2px 10px; height: 24px;" onclick="shareDealerBillWhatsApp('${esc(leftP.dealerName)}', '${esc(printState.displayName)}')">
+                    📱 WhatsApp 15-Day Bill
                   </button>
                 </div>
               </div>
-              <div class="a4-sheet" style="page-break-after: avoid; break-after: avoid;">
-                <div class="half-sheet-bill">${leftHtml}</div>
-                <div class="half-sheet-bill-blank">
-                  <div style="text-align: center; color: #94a3b8; font-size: 0.82rem; font-style: italic;">
-                    📄 (Right Half Sheet Blank — No Duplicate Bill)
+            `;
+          } else if (sheet.type === 'TWO_DEALERS') {
+            headerBarHtml = `
+              <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>📄 A4 Paper Sheet ${sheetNum} of ${totalSheets} (Alphabetical Format A–Z)</span>
+                <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span>Left: <strong>${esc(leftP.dealerName)}</strong></span>
+                    <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${leftTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
+                      ${leftTaken ? '✅' : '⏳'}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${esc(leftP.dealerName)}')">
+                      ${leftTaken ? 'Undo' : 'Mark'}
+                    </button>
+                    <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="shareDealerBillWhatsApp('${esc(leftP.dealerName)}', '${esc(printState.displayName)}')">
+                      📱 WA
+                    </button>
+                  </div>
+                  <span style="color: #94a3b8;">|</span>
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <span>Right: <strong>${esc(rightP.dealerName)}</strong></span>
+                    <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${rightTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
+                      ${rightTaken ? '✅' : '⏳'}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${esc(rightP.dealerName)}')">
+                      ${rightTaken ? 'Undo' : 'Mark'}
+                    </button>
+                    <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="shareDealerBillWhatsApp('${esc(rightP.dealerName)}', '${esc(printState.displayName)}')">
+                      📱 WA
+                    </button>
                   </div>
                 </div>
+              </div>
+            `;
+          } else {
+            headerBarHtml = `
+              <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <span>📄 A4 Paper Sheet ${sheetNum} of ${totalSheets} (Left: <strong>${esc(leftP.dealerName)}</strong> | Right: Blank / Empty)</span>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 0.76rem; padding: 2px 8px; border-radius: 4px; ${leftTaken ? 'background: #ecfdf5; color: #047857; border: 1px solid #86efac;' : 'background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;'}">
+                    ${leftTaken ? '✅ Taken' : '⏳ Pending'}
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.72rem; padding: 2px 8px; height: 24px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${esc(leftP.dealerName)}')">
+                    ${leftTaken ? 'Mark Untaken' : 'Mark Taken'}
+                  </button>
+                  <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; font-size: 0.72rem; padding: 2px 10px; height: 24px;" onclick="shareDealerBillWhatsApp('${esc(leftP.dealerName)}', '${esc(printState.displayName)}')">
+                    📱 WhatsApp Bill
+                  </button>
+                </div>
+              </div>
+            `;
+          }
+
+          sheetsPreviewHtml += `
+            <div style="margin-bottom: 24px;">
+              ${headerBarHtml}
+              <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
+                <div class="half-sheet-bill">${leftHtml}</div>
+                ${rightPreviewHtml}
               </div>
             </div>
           `;
-          printSheetsHtml = sheet;
-        } else {
-          // Multi-dealer loop: Strict A-to-Z sequential pairing
-          // Left: Dealer A | Right: Dealer B (never repeat the same person!)
-          // If total dealers is odd: Left = Dealer Z | Right = BLANK
-          const totalSheets = Math.ceil(dealersToPrint.length / 2);
-          for (let i = 0; i < dealersToPrint.length; i += 2) {
-            const leftDealer = dealersToPrint[i];
-            const rightDealer = dealersToPrint[i + 1] || null;
 
-            const leftTaken = takenList.includes(leftDealer.name);
-            const rightTaken = rightDealer ? takenList.includes(rightDealer.name) : false;
-
-            const leftHtml = renderHalfSheetBill(leftDealer.name, leftDealer.items, printState.displayName, leftTaken, printState.cycleDate);
-
-            let rightPreviewMarkup = '';
-            let rightPrintMarkup = '';
-
-            if (rightDealer) {
-              const rightHtml = renderHalfSheetBill(rightDealer.name, rightDealer.items, printState.displayName, rightTaken, printState.cycleDate);
-              rightPreviewMarkup = `<div class="half-sheet-bill">${rightHtml}</div>`;
-              rightPrintMarkup = `<div class="half-sheet-bill">${rightHtml}</div>`;
-            } else {
-              // Last odd dealer: print on LEFT only, leave RIGHT blank!
-              rightPreviewMarkup = `
-                <div class="half-sheet-bill-blank">
-                  <div style="text-align: center; color: #94a3b8; font-size: 0.82rem; font-style: italic;">
-                    📄 (Right Half Sheet Blank — Odd Single Dealer)
-                  </div>
-                </div>
-              `;
-              rightPrintMarkup = `<div class="half-sheet-bill-blank"></div>`;
-            }
-
-            const sheetNum = Math.floor(i / 2) + 1;
-            const isLast = (i + 2 >= dealersToPrint.length);
-            const sheet = `
-              <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
-                <div class="half-sheet-bill">${leftHtml}</div>
-                ${rightPrintMarkup}
-              </div>
-            `;
-
-            sheetsPreviewHtml += `
-              <div style="margin-bottom: 24px;">
-                <div style="background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 14px; border-radius: 6px; font-size: 0.82rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                  <span>📄 A4 Paper Sheet ${sheetNum} of ${totalSheets} (Alphabetical Format A–Z)</span>
-                  <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                      <span>Left: <strong>${leftDealer.name}</strong></span>
-                      <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${leftTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
-                        ${leftTaken ? '✅ Taken' : '⏳ Pending'}
-                      </span>
-                      <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${leftDealer.name}')">
-                        ${leftTaken ? 'Undo' : 'Mark'}
-                      </button>
-                    </div>
-                    ${rightDealer ? `
-                      <span style="color: #94a3b8;">|</span>
-                      <div style="display: flex; align-items: center; gap: 6px;">
-                        <span>Right: <strong>${rightDealer.name}</strong></span>
-                        <span style="font-size: 0.72rem; padding: 1px 6px; border-radius: 4px; ${rightTaken ? 'background: #ecfdf5; color: #047857;' : 'background: #fef3c7; color: #92400e;'}">
-                          ${rightTaken ? '✅ Taken' : '⏳ Pending'}
-                        </span>
-                        <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.68rem; padding: 1px 6px; height: 22px;" onclick="toggleDealerTaken('${printState.activeCycleId}', '${rightDealer.name}')">
-                          ${rightTaken ? 'Undo' : 'Mark'}
-                        </button>
-                      </div>
-                    ` : '<span style="color: #64748b; font-size: 0.78rem; font-style: italic;">Right: (Blank / Empty)</span>'}
-                  </div>
-                </div>
-                <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
-                  <div class="half-sheet-bill">${leftHtml}</div>
-                  ${rightPreviewMarkup}
-                </div>
-              </div>
-            `;
-
-            printSheetsHtml += sheet;
-          }
-        }
+          printSheetsHtml += `
+            <div class="a4-sheet"${isLast ? ' style="page-break-after: avoid; break-after: avoid;"' : ''}>
+              <div class="half-sheet-bill">${leftHtml}</div>
+              ${rightPrintHtml}
+            </div>
+          `;
+        });
 
         document.getElementById('preview-bill-render').innerHTML = sheetsPreviewHtml;
         document.getElementById('print-sheet-content').innerHTML = printSheetsHtml;
@@ -3241,25 +3471,146 @@
     }
 
     // ==========================================
-    // 6. EXACT CASH / CREDIT BILL RENDERER (FAITHFUL PHYSICAL BILL PAD REPRODUCTION)
+    // 6. MULTI-PAGE DEALER PAGINATION & SHEET PLANNER (BROTHER DCP-T535DW OPTIMIZED)
     // ==========================================
-    function renderHalfSheetBill(dealerName, items, cycleLabel = '', isTaken = false, cycleDate = '') {
-      let totalQty = 0;
-      let totalAmt = 0;
-      const todayFormatted = new Date().toLocaleDateString('en-GB').split('/').join('-');
-      const validItems = items && items.length > 0 ? items : [];
+    const ROWS_PER_HALF_SHEET = 8;
 
-      // Determine Bill End Date: (15/MM/YYYY for H1, 30/MM/YYYY or 31/MM/YYYY for H2, or 28/29 for Feb)
+    function paginateDealerItems(items, maxRows = ROWS_PER_HALF_SHEET) {
+      const validItems = items && items.length > 0 ? items : [];
+      if (validItems.length === 0) {
+        return [{ pageNum: 1, totalPages: 1, startSlNo: 1, items: [] }];
+      }
+      const pages = [];
+      const totalPages = Math.ceil(validItems.length / maxRows) || 1;
+      for (let p = 0; p < totalPages; p++) {
+        const startIdx = p * maxRows;
+        pages.push({
+          pageNum: p + 1,
+          totalPages: totalPages,
+          startSlNo: startIdx + 1,
+          items: validItems.slice(startIdx, startIdx + maxRows)
+        });
+      }
+      return pages;
+    }
+
+    function planA4PrintSheets(dealersToPrint) {
+      const sheets = [];
+      let pendingSingle = null;
+
+      dealersToPrint.forEach(dealer => {
+        const pages = paginateDealerItems(dealer.items, ROWS_PER_HALF_SHEET);
+        const grandQty = (dealer.items || []).reduce((s, it) => s + (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)), 0);
+        const grandAmt = (dealer.items || []).reduce((s, it) => s + (it.amount || 0), 0);
+        const baseBillNo = (dealer.items && dealer.items.length > 0) ? (dealer.items[0].transaction_number || '1710') : '1710';
+
+        const enrichedPages = pages.map(p => {
+          const pQty = p.items.reduce((s, it) => s + (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)), 0);
+          const pAmt = p.items.reduce((s, it) => s + (it.amount || 0), 0);
+          return {
+            ...p,
+            dealerName: dealer.name,
+            dealerId: dealer.id,
+            pageQty: pQty,
+            pageAmt: pAmt,
+            grandTotalQty: grandQty,
+            grandTotalAmt: grandAmt,
+            baseBillNo: baseBillNo,
+            isFinalPage: p.pageNum === p.totalPages
+          };
+        });
+
+        if (enrichedPages.length === 1) {
+          if (pendingSingle) {
+            sheets.push({
+              type: 'TWO_DEALERS',
+              left: pendingSingle,
+              right: enrichedPages[0]
+            });
+            pendingSingle = null;
+          } else {
+            pendingSingle = enrichedPages[0];
+          }
+        } else {
+          // Multi-page dealer! Flush any pending single-page dealer first
+          if (pendingSingle) {
+            sheets.push({
+              type: 'SINGLE_DEALER_BLANK_RIGHT',
+              left: pendingSingle,
+              right: null
+            });
+            pendingSingle = null;
+          }
+
+          // Pair this dealer's continuation pages side-by-side on sheets!
+          for (let i = 0; i < enrichedPages.length; i += 2) {
+            const leftP = enrichedPages[i];
+            const rightP = enrichedPages[i + 1] || null;
+            sheets.push({
+              type: rightP ? 'SAME_DEALER_CONTINUATION' : 'SINGLE_DEALER_BLANK_RIGHT',
+              left: leftP,
+              right: rightP
+            });
+          }
+        }
+      });
+
+      if (pendingSingle) {
+        sheets.push({
+          type: 'SINGLE_DEALER_BLANK_RIGHT',
+          left: pendingSingle,
+          right: null
+        });
+      }
+
+      return sheets;
+    }
+
+    // ==========================================
+    // 7. EXACT CASH / CREDIT BILL RENDERER (FAITHFUL PHYSICAL BILL PAD REPRODUCTION)
+    // ==========================================
+    function renderHalfSheetBill(dealerName, pageOrItems, cycleLabel = '', isTaken = false, cycleDate = '') {
+      let pageData;
+      if (Array.isArray(pageOrItems)) {
+        const validItems = pageOrItems || [];
+        const tQty = validItems.reduce((s, it) => s + (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)), 0);
+        const tAmt = validItems.reduce((s, it) => s + (it.amount || 0), 0);
+        pageData = {
+          pageNum: 1,
+          totalPages: 1,
+          startSlNo: 1,
+          items: validItems,
+          pageQty: tQty,
+          pageAmt: tAmt,
+          grandTotalQty: tQty,
+          grandTotalAmt: tAmt,
+          baseBillNo: validItems.length > 0 ? (validItems[0].transaction_number || '1710') : '1710',
+          isFinalPage: true
+        };
+      } else {
+        pageData = pageOrItems || {
+          pageNum: 1,
+          totalPages: 1,
+          startSlNo: 1,
+          items: [],
+          pageQty: 0,
+          pageAmt: 0,
+          grandTotalQty: 0,
+          grandTotalAmt: 0,
+          baseBillNo: '1710',
+          isFinalPage: true
+        };
+      }
+
+      const validItems = pageData.items && pageData.items.length > 0 ? pageData.items : [];
+      const todayFormatted = todayStr().split('-').reverse().join('-');
       const billCycleDate = cycleDate || (printState && printState.cycleDate) || todayFormatted;
 
-      // Table line items: Sequential 1..N numbers, date, flower particulars, qty, rate, amount Rs & Ps
       const rows = validItems.map((it, idx) => {
         const qtyVal = (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0));
         const amtVal = (it.amount || 0);
-        totalQty += qtyVal;
-        totalAmt += amtVal;
 
-        const sl = idx + 1;
+        const sl = (pageData.startSlNo || 1) + idx;
         const pCode = it.print_code_snapshot || (it.flower_name_snapshot ? it.flower_name_snapshot[0].toUpperCase() : 'F');
         const particulars = `${it.flower_name_snapshot || 'Flower'} (${pCode})`;
 
@@ -3277,23 +3628,23 @@
         return `
           <tr>
             <td style="text-align: center; border: 1px solid #000000; padding: 2px 3px; font-size: 0.7rem; color: #000000;">${sl}</td>
-            <td style="text-align: center; border: 1px solid #000000; padding: 2px 4px; font-size: 0.7rem; color: #000000;">${itemDate}</td>
-            <td style="border: 1px solid #000000; padding: 2px 6px; font-weight: 700; font-size: 0.72rem; color: #000000;">${particulars}</td>
+            <td style="text-align: center; border: 1px solid #000000; padding: 2px 4px; font-size: 0.7rem; color: #000000;">${esc(itemDate)}</td>
+            <td style="border: 1px solid #000000; padding: 2px 6px; font-weight: 700; font-size: 0.72rem; color: #000000;">${esc(particulars)}</td>
             <td style="text-align: right; border: 1px solid #000000; padding: 2px 5px; font-size: 0.72rem; color: #000000;" class="mono">${qtyVal.toFixed(1)}</td>
-            <td style="text-align: right; border: 1px solid #000000; padding: 2px 5px; font-size: 0.72rem; color: #000000;" class="mono">${it.rate_per_unit.toFixed(2)}</td>
+            <td style="text-align: right; border: 1px solid #000000; padding: 2px 5px; font-size: 0.72rem; color: #000000;" class="mono">${Number(it.rate_per_unit || 0).toFixed(2)}</td>
             <td style="text-align: right; border: 1px solid #000000; padding: 2px 4px; font-weight: 700; font-size: 0.72rem; color: #000000;" class="mono">${rsPart}</td>
             <td style="text-align: center; border: 1px solid #000000; padding: 2px 2px; font-size: 0.68rem; color: #000000;" class="mono">${psPart}</td>
           </tr>
         `;
       }).join('');
 
-      // Add ruled empty rows to maintain full bill pad height
+      // Ruled empty rows up to exactly 8 rows so table heights match identically
       let emptyRows = '';
-      const minRows = Math.min(6, Math.max(4, validItems.length));
-      for (let i = validItems.length; i < minRows; i++) {
+      for (let i = validItems.length; i < ROWS_PER_HALF_SHEET; i++) {
+        const slEmpty = (pageData.startSlNo || 1) + i;
         emptyRows += `
           <tr>
-            <td style="border: 1px solid #000000; padding: 2px 3px; text-align: center; color: #94a3b8; font-size: 0.7rem;">${i + 1}</td>
+            <td style="border: 1px solid #000000; padding: 2px 3px; text-align: center; color: #94a3b8; font-size: 0.7rem;">${slEmpty}</td>
             <td style="border: 1px solid #000000; padding: 2px 4px;">&nbsp;</td>
             <td style="border: 1px solid #000000; padding: 2px 6px;">&nbsp;</td>
             <td style="border: 1px solid #000000; padding: 2px 5px;">&nbsp;</td>
@@ -3304,9 +3655,73 @@
         `;
       }
 
-      const billNoDisplay = validItems.length > 0 ? (validItems[0].transaction_number || '1710') : '1710';
-      const totRs = Math.floor(totalAmt);
-      const totPs = String(Math.round((totalAmt - totRs) * 100)).padStart(2, '0');
+      // Header Bill Number with continuation indication
+      const baseNum = pageData.baseBillNo || (validItems.length > 0 ? (validItems[0].transaction_number || '1710') : '1710');
+      let billNoDisplay;
+      if (pageData.totalPages > 1) {
+        if (pageData.pageNum === 1) {
+          billNoDisplay = `${baseNum} (P.1/${pageData.totalPages})`;
+        } else {
+          billNoDisplay = `${baseNum} (Contd. P.${pageData.pageNum}/${pageData.totalPages})`;
+        }
+      } else {
+        billNoDisplay = `${baseNum}`;
+      }
+
+      // Totals: Grand Total on final page, Subtotal on continuation pages
+      const displayQty = pageData.isFinalPage
+        ? (pageData.grandTotalQty !== undefined ? pageData.grandTotalQty : pageData.pageQty)
+        : pageData.pageQty;
+      const displayAmt = pageData.isFinalPage
+        ? (pageData.grandTotalAmt !== undefined ? pageData.grandTotalAmt : pageData.pageAmt)
+        : pageData.pageAmt;
+      const totRs = Math.floor(displayAmt);
+      const totPs = String(Math.round((displayAmt - totRs) * 100)).padStart(2, '0');
+      const footerLabel = pageData.isFinalPage
+        ? (pageData.totalPages > 1 ? '15-DAY GRAND TOTAL' : 'TOTAL')
+        : `PAGE ${pageData.pageNum} SUBTOTAL (Contd. ➡️)`;
+      const footerQtyLabel = pageData.isFinalPage
+        ? (pageData.totalPages > 1 ? 'Grand Total Qty:' : 'Total Quantity:')
+        : `Page ${pageData.pageNum} Qty:`;
+
+      // Bottom Signatory / Continuation Box
+      let bottomBoxHtml = '';
+      if (pageData.isFinalPage) {
+        bottomBoxHtml = `
+          <div style="border: 1.5px solid #000000; border-radius: 4px; padding: 3px 8px; display: flex; justify-content: space-between; align-items: flex-end; background: #ffffff; color: #000000; margin-top: 2px;">
+            <div style="flex: 1; margin-right: 12px; font-size: 0.68rem; line-height: 1.35;">
+              <div>
+                <strong>Rupees in words:</strong> <span style="font-weight: 700; text-decoration: underline;">${numberToWordsIndian(displayAmt)}</span>
+              </div>
+              <div style="margin-top: 2px; color: #475569; font-size: 0.6rem;">
+                <em>E. &amp; O.E. • Subject to Hosur Jurisdiction</em>
+              </div>
+            </div>
+            <div style="text-align: right; min-width: 125px; font-size: 0.7rem;">
+              <div>For <strong>NMS FLOWERS</strong></div>
+              <div style="height: 18px;"></div>
+              <div style="font-size: 0.64rem; font-weight: 700;">Authorized Signatory</div>
+            </div>
+          </div>
+        `;
+      } else {
+        bottomBoxHtml = `
+          <div style="border: 1.5px solid #000000; border-radius: 4px; padding: 3px 8px; display: flex; justify-content: space-between; align-items: center; background: #ffffff; color: #000000; margin-top: 2px;">
+            <div style="flex: 1; font-size: 0.68rem; line-height: 1.35;">
+              <div style="font-weight: 800; color: #0369a1;">
+                📄 Page ${pageData.pageNum} of ${pageData.totalPages} — Bill details continued on Right Side ➡️
+              </div>
+              <div style="margin-top: 2px; color: #64748b; font-size: 0.6rem;">
+                <em>15-Day Grand Total &amp; Authorized Signature appear on Page ${pageData.totalPages}</em>
+              </div>
+            </div>
+            <div style="text-align: right; min-width: 110px; font-size: 0.68rem; font-weight: 700; color: #0284c7;">
+              <div>For NMS FLOWERS</div>
+              <div style="margin-top: 4px;">➡️ See Right Page</div>
+            </div>
+          </div>
+        `;
+      }
 
       return `
         <div style="height: 100%; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; font-family: 'Outfit', sans-serif; color: #000000; background: #ffffff;">
@@ -3347,7 +3762,7 @@
                 <div style="display: flex; align-items: baseline; gap: 4px;">
                   <span style="font-weight: 800; font-size: 0.85rem; font-family: 'Times New Roman', serif;">To</span>
                   <span style="font-weight: 900; font-size: 0.95rem; text-transform: uppercase; color: #000000; letter-spacing: 0.5px; border-bottom: 1.5px dotted #000000; flex: 1; padding-bottom: 1px;">
-                    ${dealerName}
+                    ${esc(dealerName)}
                   </span>
                 </div>
                 <div style="height: 10px; border-bottom: 1px dotted #cbd5e1; margin-top: 2px;"></div>
@@ -3356,7 +3771,7 @@
               <div style="width: 140px; padding: 3px 8px; display: flex; flex-direction: column; justify-content: center; gap: 2px; font-size: 0.74rem;">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                   <strong style="font-family: 'Times New Roman', serif; font-size: 0.82rem;">No.</strong>
-                  <span class="mono" style="font-weight: 900; font-size: 0.95rem; color: #b91c1c;">#${billNoDisplay}</span>
+                  <span class="mono" style="font-weight: 900; font-size: 0.95rem; color: #b91c1c;">#${esc(billNoDisplay)}</span>
                 </div>
                 <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed #000000; padding-top: 2px;">
                   <strong style="font-family: 'Times New Roman', serif; font-size: 0.82rem;">Date :</strong>
@@ -3392,9 +3807,9 @@
               </tbody>
               <tfoot>
                 <tr style="background: #ffffff; font-weight: 800; border-top: 1.5px solid #000000; color: #000000;">
-                  <td colspan="3" style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.7rem; color: #000000;">Total Quantity:</td>
-                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.72rem; color: #000000;" class="mono"><strong>${totalQty.toFixed(1)}</strong></td>
-                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-weight: 900; font-size: 0.75rem;">TOTAL</td>
+                  <td colspan="3" style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.7rem; color: #000000;">${footerQtyLabel}</td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-size: 0.72rem; color: #000000;" class="mono"><strong>${displayQty.toFixed(1)}</strong></td>
+                  <td style="border: 1px solid #000000; padding: 2.5px 5px; text-align: right; font-weight: 900; font-size: 0.74rem;">${footerLabel}</td>
                   <td style="border: 1px solid #000000; padding: 2.5px 4px; text-align: right; font-weight: 900; font-size: 0.85rem;" class="mono">${totRs}</td>
                   <td style="border: 1px solid #000000; padding: 2.5px 2px; text-align: center; font-weight: 900; font-size: 0.75rem;" class="mono">${totPs}</td>
                 </tr>
@@ -3403,21 +3818,7 @@
           </div>
 
           <!-- Bottom Section: Rupees in words (Left) & For NMS FLOWERS (Right) -->
-          <div style="border: 1.5px solid #000000; border-radius: 4px; padding: 3px 8px; display: flex; justify-content: space-between; align-items: flex-end; background: #ffffff; color: #000000; margin-top: 2px;">
-            <div style="flex: 1; margin-right: 12px; font-size: 0.68rem; line-height: 1.35;">
-              <div>
-                <strong>Rupees in words:</strong> <span style="font-weight: 700; text-decoration: underline;">${numberToWordsIndian(totalAmt)}</span>
-              </div>
-              <div style="margin-top: 2px; color: #475569; font-size: 0.6rem;">
-                <em>E. &amp; O.E. • Subject to Hosur Jurisdiction</em>
-              </div>
-            </div>
-            <div style="text-align: right; min-width: 125px; font-size: 0.7rem;">
-              <div>For <strong>NMS FLOWERS</strong></div>
-              <div style="height: 20px;"></div>
-              <div style="font-size: 0.64rem; font-weight: 700;">Authorized Signatory</div>
-            </div>
-          </div>
+          ${bottomBoxHtml}
         </div>
       `;
     }
@@ -3511,27 +3912,205 @@
     }
 
     async function purgeOldData() {
-      if (!confirm("Are you sure you want to backup and delete transaction records older than 2 years? A backup CSV will be created in the archive directory before deleting.")) {
+      alert('Permanent retention is enabled. Ledger records cannot be purged or deleted.\\n\\nUse the archive export to keep verified 15-day CSV snapshots.');
+    }
+
+    // ==========================================
+    // 8. AUDIO CHIME SYNTHESIZER (RAPID FEEDBACK)
+    // ==========================================
+    function playChime(type = 'success') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === 'success') {
+          // Pleasant two-tone chime (587 Hz D5 -> 880 Hz A5)
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+          osc.frequency.setValueAtTime(880.00, ctx.currentTime + 0.08);
+          gain.gain.setValueAtTime(0.15, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+          osc.start(ctx.currentTime);
+          osc.stop(ctx.currentTime + 0.28);
+        } else {
+          // Soft error buzz
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(220, ctx.currentTime);
+          gain.gain.setValueAtTime(0.2, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+          osc.start(ctx.currentTime);
+          osc.stop(ctx.currentTime + 0.25);
+        }
+      } catch (e) {
+        // Audio optional / non-blocking
+      }
+    }
+
+    // ==========================================
+    // 9. NUMPAD RAPID NAVIGATION (LOOK-FREE ENTRY)
+    // ==========================================
+    function onQtyKeyDown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const rateInp = document.getElementById('rate-input');
+        if (rateInp) {
+          rateInp.focus();
+          rateInp.select();
+        }
+      }
+    }
+
+    function onRateKeyDown(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const addBtn = document.getElementById('btn-add-dealer');
+        if (addBtn) addBtn.click();
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      // F2 or Alt+N advances to next dealer bill
+      if (e.key === 'F2' || (e.altKey && (e.key === 'n' || e.key === 'N'))) {
+        e.preventDefault();
+        finishCurrentDealer();
+      }
+    });
+
+    // ==========================================
+    // 10. 1-TAP WHATSAPP BILL SHARING
+    // ==========================================
+    function shareDealerBillWhatsApp(dealerName, cycleLabel) {
+      const dEntry = (window.currentPrintDealerMap && window.currentPrintDealerMap[dealerName]) || null;
+      const items = dEntry ? dEntry.items : [];
+      if (!items || items.length === 0) {
+        alert("No records found to share for " + dealerName);
         return;
       }
-      try {
-        const res = await fetch('/api/data/purge-old', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ operator: 'OWNER' })
-        });
-        const d = await res.json();
-        if (d.success) {
-          alert(`✅ Success: ${d.message}\nBackup File: ${d.backup_file || 'Saved'}`);
-          checkDataRetention();
-          loadArchiveList();
-          loadDailyRecords();
-        } else {
-          alert('Purge error: ' + (d.error || 'Failed'));
+      const totalQty = items.reduce((s, it) => s + (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)), 0);
+      const totalAmt = items.reduce((s, it) => s + (it.amount || 0), 0);
+      const billNo = items[0].transaction_number || '1710';
+      const label = cycleLabel || (printState ? printState.displayName : '15-Day Cycle');
+
+      let text = `🌸 *NMS FLOWERS - 15-DAY MANDI BILL* 🌸\\n`;
+      text += `Kalikamba Kamateshwarar Market, Hosur\\n`;
+      text += `Cell: +91 99442 71913 / +91 70101 02623\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*To Dealer:* ${dealerName}\\n`;
+      text += `*Bill No:* #${billNo}\\n`;
+      text += `*Billing Period:* ${label}\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*Items & Varieties (${items.length}):*\\n`;
+
+      items.forEach((it, idx) => {
+        const sl = idx + 1;
+        let itemDate = it.transaction_date || '';
+        if (itemDate && itemDate.includes('-')) {
+          const parts = itemDate.split('-');
+          if (parts.length === 3 && parts[0].length === 4) itemDate = `${parts[2]}/${parts[1]}`;
         }
-      } catch (err) {
-        alert('Error: ' + err.message);
+        const flower = it.flower_name_snapshot || 'Flower';
+        const pCode = it.print_code_snapshot || flower[0].toUpperCase();
+        const qty = (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)).toFixed(1);
+        const rate = Number(it.rate_per_unit || 0).toFixed(2);
+        const amt = Number(it.amount || 0).toFixed(2);
+        text += `${sl}. ${itemDate} ${flower} [${pCode}]: ${qty}kg @ ₹${rate} = ₹${amt}\\n`;
+      });
+
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*Total Net Weight:* ${totalQty.toFixed(1)} kg\\n`;
+      text += `*15-DAY GRAND TOTAL:* ₹${totalAmt.toFixed(2)}\\n`;
+      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*Payment via UPI / Bank:*\\n`;
+      text += `GPay / PhonePe: +91 99442 71913\\n`;
+      text += `UPI ID: 9944271913@upi\\n`;
+      text += `_Thank you for your business!_ 🙏`;
+
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, '_blank');
+    }
+
+    function shareSectionOnWhatsApp(dealerName, dateVal) {
+      const dRecords = (window.lastLoadedDailyRecords || []).filter(r => (r.party_name_snapshot || '').toUpperCase() === dealerName.toUpperCase());
+      if (!dRecords || dRecords.length === 0) {
+        alert("No records found for " + dealerName);
+        return;
       }
+      const totalGross = dRecords.reduce((s, r) => s + Number(r.original_quantity || 0), 0);
+      const totalLess = dRecords.reduce((s, r) => s + Number(r.reduction_quantity || 0), 0);
+      const totalNet = dRecords.reduce((s, r) => s + Number(r.billable_quantity || 0), 0);
+      const totalAmt = dRecords.reduce((s, r) => s + Number(r.amount || 0), 0);
+      const billNo = dRecords[0].transaction_number || '1710';
+
+      let text = `🌸 *NMS FLOWERS - DAILY MANDI BILL* 🌸\\n`;
+      text += `Kalikamba Kamateshwarar Market, Hosur\\n`;
+      text += `Cell: +91 99442 71913 / +91 70101 02623\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*To Dealer:* ${dealerName}\\n`;
+      text += `*Bill No:* #${billNo}\\n`;
+      text += `*Date:* ${dateVal}\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      dRecords.forEach((it, idx) => {
+        const sl = idx + 1;
+        const flower = it.flower_name_snapshot || 'Flower';
+        const pCode = it.print_code_snapshot || flower[0].toUpperCase();
+        const gross = Number(it.original_quantity || 0).toFixed(1);
+        const less = Number(it.reduction_quantity || 0).toFixed(1);
+        const net = Number(it.billable_quantity || 0).toFixed(1);
+        const rate = Number(it.rate_per_unit || 0).toFixed(2);
+        const amt = Number(it.amount || 0).toFixed(2);
+        text += `${sl}. ${flower} [${pCode}]: ${gross}kg less ${less}kg = ${net}kg @ ₹${rate} = ₹${amt}\\n`;
+      });
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `*Total Gross:* ${totalGross.toFixed(1)} kg | *Less:* ${totalLess.toFixed(1)} kg\\n`;
+      text += `*Total Net:* ${totalNet.toFixed(1)} kg\\n`;
+      text += `*Total Amount:* ₹${totalAmt.toFixed(2)}\\n`;
+      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      text += `GPay / PhonePe: +91 99442 71913 | UPI: 9944271913@upi\\n`;
+      text += `_Thank you!_ 🙏`;
+
+      const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, '_blank');
+    }
+
+    // ==========================================
+    // 11. PWA INSTALLATION & SERVICE WORKER
+    // ==========================================
+    let deferredPwaPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      const btn = document.getElementById('pwa-install-btn');
+      if (btn) btn.style.display = 'inline-flex';
+    });
+
+    function promptPWAInstall() {
+      if (deferredPwaPrompt) {
+        deferredPwaPrompt.prompt();
+        deferredPwaPrompt.userChoice.then((choice) => {
+          if (choice.outcome === 'accepted') {
+            const btn = document.getElementById('pwa-install-btn');
+            if (btn) btn.style.display = 'none';
+          }
+          deferredPwaPrompt = null;
+        });
+      }
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(err => {
+          console.log('SW registration optional:', err);
+        });
+      });
     }
   </script>
 </body>

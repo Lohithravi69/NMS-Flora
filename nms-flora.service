@@ -1,23 +1,28 @@
+# Template: install with `sudo ./scripts/install_service.sh`
+# (the installer substitutes @@PROJECT_DIR@@, @@RUN_USER@@, @@PYTHON@@)
 [Unit]
-Description=NMS Flora Mandi Billing Server (High Availability)
+Description=NMS Flora Mandi Billing Server (Offline LAN + Dual Storage)
 After=network.target local-fs.target
 Wants=network-online.target
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=lohith
-WorkingDirectory=/home/lohith/Downloads/NMS-Flora
-ExecStart=/usr/bin/python3 /home/lohith/Downloads/NMS-Flora/src/web/app.py
+User=@@RUN_USER@@
+WorkingDirectory=@@PROJECT_DIR@@
+ExecStart=@@PYTHON@@ @@PROJECT_DIR@@/src/web/app.py
 Restart=always
 RestartSec=2s
 LimitNOFILE=65536
 OOMScoreAdjust=-500
 Environment=PORT=8080
 Environment=PYTHONUNBUFFERED=1
+Environment=NMS_FLORA_TZ=Asia/Kolkata
+Environment=NMS_FLORA_DB=@@PROJECT_DIR@@/nms_flora.db
+Environment=NMS_FLORA_LOCAL_DIR=@@PROJECT_DIR@@/local_data
+Environment=NMS_FLORA_ARCHIVE=@@PROJECT_DIR@@/archive
 StandardOutput=journal
 StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
-

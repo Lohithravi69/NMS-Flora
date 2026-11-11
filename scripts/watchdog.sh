@@ -47,3 +47,4 @@ if ! pgrep -f "src/web/app.py" >/dev/null 2>&1; then
 fi
 
 echo "[$TIMESTAMP] ❌ Recovery attempted." >> "$LOG_FILE"
+

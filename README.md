@@ -31,8 +31,9 @@ The comprehensive, production-ready specification has been compiled and is maint
      - Lessed Quantity: `floor(Gross / 10)` (whole 10-kg block reduction)
      - Net Billable Quantity: `Gross - Less`
      - Total Amount: `Net Qty * Rate`
-5. **Automatic Current Date**:
-   - System date always defaults to the current local date automatically upon opening.
+5. **Server-Authoritative Date & Time**:
+   - The host server clock in **Asia/Kolkata (IST, +05:30)** is authoritative for every connected phone, tablet, and laptop.
+   - Devices with a wrong clock cannot select the wrong day or write a wrong timestamp on a bill. The current date defaults automatically from the server.
 6. **Save Daily Record & Separated Dealer Sections**:
    - When morning sales are completed, the operator clicks **"💾 Save & Finalize Day's Record"**.
    - All entries for the date are automatically split and grouped into **Separated Dealer Sections/Cards**:
@@ -53,15 +54,67 @@ The comprehensive, production-ready specification has been compiled and is maint
 
 ---
 
+## 📴 Offline, Multi-Device & Dual Storage
+
+The app runs completely offline. One owner device acts as the **host**; the owner's phones, tablets, and other laptops open the same ledger over local WiFi or a phone hotspot. No internet connection is needed and there is no login/authentication step by design.
+
+### Run on the host device
+```bash
+cd NMS-Flora
+./scripts/start_lan.sh        # or: python3 src/web/app.py
+```
+The server prints the address to open on the other devices, for example:
+```
+NMS Flora Web Server running on http://localhost:8080
+Open on phones/tablets on the same WiFi/hotspot:
+  http://192.168.1.42:8080
+```
+Open that `http://<host-ip>:8080` address on the other devices. Keep the host awake and connected to the same WiFi/hotspot. If the host firewall asks, allow Python/local port `8080`.
+
+> A browser service worker cannot run over plain LAN HTTP (it requires HTTPS or localhost), so other devices use the live host server. This is intentional: it guarantees every device reads and writes the **same** ledger instead of a stale per-device copy. On the host itself, the app is installable as a PWA.
+
+### Where the data is stored (two independent places)
+| Location | Contents | Purpose |
+| :--- | :--- | :--- |
+| `nms_flora.db` (SQLite, WAL) | Live transactional ledger, revisions, audit hash chain | Working database |
+| `local_data/journal.jsonl` | Append-only, fsynced event log (one JSON line per committed event) | Portable, human-readable history |
+| `local_data/nms_flora_snapshot.db` | Atomically replaced SQLite copy via SQLite's online backup API | Portable snapshot that opens in any SQLite tool |
+| `local_data/snapshots/nms_flora_YYYY-MM-DD.db` | One rolling portable copy per business day | Easy day-by-day recovery |
+| `archive/` | Versioned SHA-256 CSV cycle exports (`_v001`, `_v002`, ...) | Tamper-evident settlement records |
+
+Every committed write is mirrored to the journal and snapshot automatically. The journal is **append-only** and the snapshot is replaced atomically, so a power cut cannot leave a half-written copy. Copy the whole `local_data` folder to another device as a portable backup. The UI header shows a live **Local mirror** badge and the host **server time**.
+
+### Environment variables (all optional)
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `PORT` | `8080` | HTTP port |
+| `NMS_FLORA_DB` | `./nms_flora.db` | Live SQLite database path |
+| `NMS_FLORA_LOCAL_DIR` | `./local_data` | Journal + portable snapshot folder |
+| `NMS_FLORA_ARCHIVE` | `./archive` | CSV archive folder |
+| `NMS_FLORA_TZ` | `Asia/Kolkata` | Business timezone (fixed IST fallback) |
+
+> **Data safety:** committed rows are never physically deleted. Editing a bill writes a full before/after revision, and "deleting" an entry merely marks it `CANCELLED` while retaining the row, its revisions, and its audit events. The retention/purge endpoint is permanently disabled.
+
+---
+
 ## 🏗️ Architecture & Technology Stack
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | React + TypeScript + Vite | High-performance, responsive operator & owner interface |
+| **Frontend** | HTML + CSS + vanilla JavaScript (PWA manifest + service worker) | Responsive operator, owner, print, and mobile interface |
 | **Styling** | Vanilla CSS / Tailored Design System | Clean, high-contrast, paper-bill inspired UI |
-| **Backend** | Java 21 / Spring Boot or Node / Python Service | Financial decimal arithmetic, idempotency, role-based security |
-| **Database** | PostgreSQL | Foreign keys, check constraints, append-only triggers |
-| **Archival & Backup** | Encrypted Object Storage + WAL | Versioned snapshots & offsite disaster recovery |
+| **Backend** | Python standard library `http.server` (`ThreadingHTTPServer`) | Offline REST API, static file serving, LAN access |
+| **Database** | SQLite (WAL mode) | Transactional ledger, revision history, audit hash chain |
+| **Persistence** | Append-only `journal.jsonl` + atomic portable SQLite snapshots | Second independent on-disk copy per commit |
+| **Archival** | Versioned CSV snapshots with SHA-256 hashes | Tamper-evident 15-day cycle settlement records |
+
+No external Python packages, cloud service, or internet connection are required.
+
+### Run as a background service (optional, Linux)
+```bash
+sudo ./scripts/install_service.sh
+```
+This resolves the `nms-flora.service` template for your project path/user, creates `local_data/`, `archive/`, and `backups/`, enables auto-restart, and schedules the watchdog plus a nightly backup.
 
 ---
 

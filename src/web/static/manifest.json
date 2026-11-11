@@ -1,0 +1,25 @@
+{
+  "name": "NMS Flora - Wholesale Mandi Billing",
+  "short_name": "NMS Flora",
+  "description": "Wholesale Flower Mandi Billing & Ledger System with Brother Printer Support",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0284c7",
+  "icons": [
+    {
+      "src": "/img/lagumamma_devi_black.png",
+      "sizes": "65x101",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/img/lagumamma_devi_black_hires.png",
+      "sizes": "130x202",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -138,7 +138,8 @@ class TestProductionDeployment(unittest.TestCase):
         """Verifies that every recorded transaction is immediately written and committed to disk in SQLite."""
         tx_date = "2026-11-08"
 
-        # Record Transaction 1: Dealer Lalit, White Button, 50kg @ 120 = Rs 6,000
+        # Record Transaction 1: Dealer Lalit, White Button, 50kg @ 120
+        # The server always applies the 10-kg rule: 50 -> 45 kg -> Rs 5,400.
         payload1 = {
             'party_type': 'DEALER',
             'dealer_id': self.d1,
@@ -155,7 +156,8 @@ class TestProductionDeployment(unittest.TestCase):
         self.assertEqual(status, 200)
         tx_id1 = res1['transaction_id']
 
-        # Record Transaction 2: Dealer Lalit, Yellow Button, 30kg @ 130 = Rs 3,900 (Serial 2)
+        # Record Transaction 2: Dealer Lalit, Yellow Button, 30kg @ 130
+        # 30 -> 27 kg -> Rs 3,510. A client-supplied apply_reduction=False is ignored.
         payload2 = {
             'party_type': 'DEALER',
             'dealer_id': self.d1,
@@ -190,7 +192,7 @@ class TestProductionDeployment(unittest.TestCase):
         # Verify transaction_lines row count and amounts
         cursor.execute("SELECT SUM(amount) FROM transaction_lines WHERE transaction_id IN (?, ?)", (tx_id1, tx_id2))
         total_amt = cursor.fetchone()[0]
-        self.assertEqual(total_amt, 6000.0 + 3900.0)
+        self.assertEqual(total_amt, 5400.0 + 3510.0)
 
         # Verify audit log recorded both transactions
         cursor.execute("SELECT COUNT(*) FROM audit_events WHERE entity_id IN (?, ?)", (tx_id1, tx_id2))

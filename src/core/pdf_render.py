@@ -35,9 +35,9 @@ _browser_unusable = False
 
 def _browser_timeout() -> int:
     try:
-        return max(5, int(os.environ.get('NMS_FLORA_PDF_BROWSER_TIMEOUT', '30')))
+        return max(5, int(os.environ.get('NMS_FLORA_PDF_BROWSER_TIMEOUT', '20')))
     except (TypeError, ValueError):
-        return 30
+        return 20
 
 
 def _browser_disabled() -> bool:
@@ -264,6 +264,10 @@ def _render_with_browser(html_doc: str) -> Optional[bytes]:
                     cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     timeout=_browser_timeout(), check=False,
                 )
+            except subprocess.TimeoutExpired:
+                # A hung browser will hang every bill; stop after one timeout.
+                _browser_unusable = True
+                return None
             except (OSError, subprocess.SubprocessError):
                 continue
             if os.path.exists(pdf_path) and os.path.getsize(pdf_path) > 200:

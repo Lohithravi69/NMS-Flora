@@ -15,6 +15,15 @@ import calendar
 from typing import Tuple, Dict, Any, Union
 
 
+def _ordinal(day: int) -> str:
+    """1st, 2nd, 3rd, 4th ... 21st, 22nd, 23rd, 31st."""
+    if 11 <= day % 100 <= 13:
+        suffix = 'th'
+    else:
+        suffix = {1: 'st', 2: 'nd', 3: 'rd'}.get(day % 10, 'th')
+    return f"{day}{suffix}"
+
+
 class BillingCycleManager:
     """Handles assignment of dates to 15-day cycles and cycle metadata."""
 
@@ -64,7 +73,8 @@ class BillingCycleManager:
             cycle_id = f"{year}-{month:02d}-H2"
             start_date = date(year, month, 16)
             end_date = date(year, month, last_day_of_month)
-            display_name = f"16th - {last_day_of_month}th {month_name} {year}"
+            end_ordinal = _ordinal(last_day_of_month)
+            display_name = f"16th - {end_ordinal} {month_name} {year}"
             file_cycle_tag = "Second_Half"
 
         return {

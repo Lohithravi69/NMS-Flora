@@ -101,7 +101,16 @@ Every committed write is mirrored to the journal and snapshot automatically. The
 | `NMS_FLORA_DISPATCH_INTERVAL` | `60` | Scheduler poll interval (seconds) |
 | `NMS_FLORA_DISPATCH_MAX_ATTEMPTS` | `5` | Automatic attempts per bill |
 | `NMS_FLORA_PDF_ENGINE` | `auto` | `auto` uses headless Chromium when usable; `builtin` forces the bundled PDF writer |
-| `NMS_FLORA_PDF_BROWSER_TIMEOUT` | `30` | Seconds before falling back to the built-in PDF writer |
+| `NMS_FLORA_PDF_BROWSER_TIMEOUT` | `20` | Seconds before falling back to the built-in PDF writer |
+
+> **Setting WhatsApp credentials on the host:** create a drop-in with
+> `sudo systemctl edit nms-flora` and add, for example:
+> ```ini
+> [Service]
+> Environment=NMS_FLORA_WHATSAPP_TOKEN=EAAG...
+> Environment=NMS_FLORA_WHATSAPP_PHONE_ID=1234567890
+> ```
+> then `sudo systemctl restart nms-flora`. Tokens are read only by the host process and are never sent to the browser.
 
 > **Data safety:** committed rows are never physically deleted. Editing a bill writes a full before/after revision, and "deleting" an entry merely marks it `CANCELLED` while retaining the row, its revisions, and its audit events. The retention/purge endpoint is permanently disabled.
 

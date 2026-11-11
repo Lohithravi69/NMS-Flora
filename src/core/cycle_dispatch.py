@@ -706,20 +706,33 @@ class CycleDispatchManager:
     def _claim(self, dispatch_id: str) -> bool:
         claimed = {'ok': False}
         stamp = now_iso()
+        stale_before = (
+            clock_now() - timedelta(minutes=STALE_SENDING_MINUTES)
+        ).isoformat()
 
         def work(conn):
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT status, attempts FROM cycle_dispatches WHERE dispatch_id = ?",
+                "SELECT status FROM cycle_dispatches WHERE dispatch_id = ?",
                 (dispatch_id,),
             )
             row = cursor.fetchone()
             if not row or row['status'] == STATUS_SENT:
                 return
+            # A SENDING row is only re-claimable if its attempt is stale, so
+            # two operators/processes can never both send the same bill.
             cursor.execute(
                 "UPDATE cycle_dispatches SET status = ?, attempts = attempts + 1, "
-                "last_attempt_at = ?, last_error = NULL WHERE dispatch_id = ?",
-                (STATUS_SENDING, stamp, dispatch_id),
+                "last_attempt_at = ?, last_error = NULL "
+                "WHERE dispatch_id = ? AND ("
+                "  status IN (?, ?, ?) OR "
+                "  (status = ? AND (last_attempt_at IS NULL OR last_attempt_at < ?))"
+                ")",
+                (
+                    STATUS_SENDING, stamp, dispatch_id,
+                    STATUS_QUEUED, STATUS_FAILED, STATUS_PENDING_CONFIG,
+                    STATUS_SENDING, stale_before,
+                ),
             )
             claimed['ok'] = cursor.rowcount == 1
 

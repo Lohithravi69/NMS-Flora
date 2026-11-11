@@ -250,6 +250,12 @@ class TestCycleDispatch(unittest.TestCase):
         self.assertEqual(again['sent'], 0)
         self.assertEqual(len(self.sender.sent), 2)
 
+    def test_claim_is_atomic_so_a_bill_cannot_be_sent_twice(self):
+        self.manager.freeze_cycle('2026-09-H1', dispatch=False)
+        target = self.manager.list_dispatches('2026-09-H1')['dispatches'][0]
+        self.assertTrue(self.manager._claim(target['dispatch_id']))
+        self.assertFalse(self.manager._claim(target['dispatch_id']))
+
     def test_unconfigured_whatsapp_keeps_pdf_for_retry(self):
         sender = FakeSender(configured=False)
         manager = CycleDispatchManager(

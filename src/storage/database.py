@@ -455,7 +455,8 @@ class DatabaseManager:
         clean_name = name.strip()
         if not clean_name:
             raise ValueError("Flower variety name cannot be empty")
-        with self.get_connection() as conn:
+
+        def work(conn: sqlite3.Connection) -> Dict[str, Any]:
             cursor = conn.cursor()
             cursor.execute("SELECT flower_id, flower_name, print_code, unit, suggested_rate FROM flower_varieties WHERE LOWER(flower_name) = LOWER(?)", (clean_name,))
             row = cursor.fetchone()
@@ -499,7 +500,6 @@ class DatabaseManager:
                 (fid, clean_name, p_code, unit.strip() or "kg", suggested_rate, now)
             )
             self._log_audit(conn, "CREATE", "FLOWER", fid, f"Auto-created flower variety {clean_name} (code: {p_code})")
-            conn.commit()
             return {
                 'flower_id': fid,
                 'flower_name': clean_name,
@@ -508,6 +508,8 @@ class DatabaseManager:
                 'suggested_rate': suggested_rate,
                 'is_new': True
             }
+
+        return self._run_write(work)
 
     def create_flower(self, name: str, unit: str = "kg", suggested_rate: Optional[float] = None, print_code: Optional[str] = None) -> str:
         fid = str(uuid.uuid4())
@@ -531,14 +533,15 @@ class DatabaseManager:
         else:
             print_code = print_code.strip().upper()
 
-        with self.get_connection() as conn:
+        def work(conn: sqlite3.Connection) -> str:
             conn.execute(
                 "INSERT INTO flower_varieties (flower_id, flower_name, print_code, unit, suggested_rate, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (fid, name.strip(), print_code, unit.strip(), suggested_rate, now)
             )
             self._log_audit(conn, "CREATE", "FLOWER", fid, f"Created flower variety {name} (code: {print_code})")
-            conn.commit()
-        return fid
+            return fid
+
+        return self._run_write(work)
 
     def record_direct_transaction(
         self,
@@ -1102,7 +1105,8 @@ class DatabaseManager:
     def save_daily_batch(self, batch_date: str, operator: str = "OPERATOR") -> Dict[str, Any]:
         """Marks daily records for a date as SAVED (ready for Owner authentication)."""
         now = now_iso()
-        with self.get_connection() as conn:
+
+        def work(conn: sqlite3.Connection) -> None:
             cursor = conn.cursor()
             cursor.execute("""
             INSERT INTO daily_batches (batch_date, status, saved_by, saved_at)
@@ -1116,13 +1120,15 @@ class DatabaseManager:
                 conn, "SAVE_DAILY_BATCH", "DAILY_BATCH", batch_date,
                 f"Daily records for {batch_date} saved by {operator}", actor=operator
             )
-            conn.commit()
+
+        self._run_write(work)
         return self.get_daily_batch(batch_date)
 
     def authenticate_daily_batch(self, batch_date: str, owner: str = "OWNER") -> Dict[str, Any]:
         """Marks the day's records as owner-verified. Records stay editable with history."""
         now = now_iso()
-        with self.get_connection() as conn:
+
+        def work(conn: sqlite3.Connection) -> None:
             cursor = conn.cursor()
             cursor.execute("""
             INSERT INTO daily_batches (batch_date, status, authenticated_by, authenticated_at)
@@ -1143,7 +1149,8 @@ class DatabaseManager:
                 f"Any later change is permanently revisioned.",
                 actor=owner,
             )
-            conn.commit()
+
+        self._run_write(work)
         return self.get_daily_batch(batch_date)
 
     def reassign_transaction_dealer(

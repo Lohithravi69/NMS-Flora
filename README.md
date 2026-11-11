@@ -92,8 +92,42 @@ Every committed write is mirrored to the journal and snapshot automatically. The
 | `NMS_FLORA_LOCAL_DIR` | `./local_data` | Journal + portable snapshot folder |
 | `NMS_FLORA_ARCHIVE` | `./archive` | CSV archive folder |
 | `NMS_FLORA_TZ` | `Asia/Kolkata` | Business timezone (fixed IST fallback) |
+| `NMS_FLORA_WHATSAPP_TOKEN` | _(unset)_ | WhatsApp Cloud API permanent access token |
+| `NMS_FLORA_WHATSAPP_PHONE_ID` | _(unset)_ | WhatsApp Business phone-number ID |
+| `NMS_FLORA_WHATSAPP_API_VERSION` | `v21.0` | Meta Graph API version |
+| `NMS_FLORA_WHATSAPP_ENABLED` | `1` | Set to `0` to disable WhatsApp sending |
+| `NMS_FLORA_AUTO_DISPATCH` | `1` | Automatic freeze/send at each cycle end |
+| `NMS_FLORA_DISPATCH_GRACE_MINUTES` | `5` | Wait after the last day before freezing |
+| `NMS_FLORA_DISPATCH_INTERVAL` | `60` | Scheduler poll interval (seconds) |
+| `NMS_FLORA_DISPATCH_MAX_ATTEMPTS` | `5` | Automatic attempts per bill |
+| `NMS_FLORA_PDF_ENGINE` | `auto` | `auto` uses headless Chromium when usable; `builtin` forces the bundled PDF writer |
+| `NMS_FLORA_PDF_BROWSER_TIMEOUT` | `30` | Seconds before falling back to the built-in PDF writer |
 
 > **Data safety:** committed rows are never physically deleted. Editing a bill writes a full before/after revision, and "deleting" an entry merely marks it `CANCELLED` while retaining the row, its revisions, and its audit events. The retention/purge endpoint is permanently disabled.
+
+### Automatic cycle bill PDFs to dealer WhatsApp
+At the end of every 15-day cycle (1st–15th = `H1`, 16th–month end = `H2`) the host:
+
+1. **Freezes** each dealer's bill from the committed ledger into an immutable payload (`payload_sha256`).
+2. **Renders** that payload to a printable A4 **PDF** and stores it in `local_data/cycle_bills/<cycle_key>/` with its own `pdf_sha256`.
+3. **Sends** the PDF automatically to the dealer's WhatsApp mobile number through the official **WhatsApp Cloud API**.
+
+The bill is rendered only from the frozen payload. Later ledger corrections are kept in the permanent revision history and **never change an issued cycle bill**. Before sending, the stored PDF's SHA-256 is re-checked; a mismatch blocks that send.
+
+**Offline behaviour:** PDF generation works fully offline. WhatsApp itself needs internet and Meta credentials. If they are not configured, the bill is still frozen and the PDF saved; its status becomes `PENDING_CONFIG`, and the owner can download/print it or retry from **Tab → 📲 Cycle WhatsApp Bills**. Dealers without a saved number show `MISSING_PHONE` — add the number in that tab and retry; the bill is never lost.
+
+The scheduler only auto-dispatches the **latest completed cycle**. Older missed cycles can still be frozen/sent manually from the same tab. Business-initiated WhatsApp messages outside Meta's 24-hour customer-service window need an approved message template; Meta's error is shown in the tab without exposing the token.
+
+#### Cycle dispatch API
+| Method & path | Purpose |
+| :--- | :--- |
+| `GET /api/cycle/status` | WhatsApp config, timezone, current/latest cycle, bills folder |
+| `GET /api/cycle/dispatches?cycle_key=YYYY-MM-H1` | Frozen bills and delivery status |
+| `GET /api/cycle/dispatch/<dispatch_id>` | One frozen bill's metadata |
+| `GET /api/cycle/dispatch/<dispatch_id>/pdf` | Download the immutable PDF |
+| `POST /api/cycle/dispatch` | Freeze (and optionally send) a cycle: `{"cycle_key":"2026-10-H1","send":true}` |
+| `POST /api/cycle/retry` | Retry one bill `{"dispatch_id":"…"}` or a cycle `{"cycle_key":"…"}` |
+| `POST /api/dealers/update` | Save a dealer's WhatsApp number `{"dealer_id":"…","phone":"+91…"}` |
 
 ---
 
@@ -108,7 +142,7 @@ Every committed write is mirrored to the journal and snapshot automatically. The
 | **Persistence** | Append-only `journal.jsonl` + atomic portable SQLite snapshots | Second independent on-disk copy per commit |
 | **Archival** | Versioned CSV snapshots with SHA-256 hashes | Tamper-evident 15-day cycle settlement records |
 
-No external Python packages, cloud service, or internet connection are required.
+No external Python packages or cloud service are required. The ledger and PDF generation stay fully offline; only the optional WhatsApp Cloud API delivery needs internet.
 
 ### Run as a background service (optional, Linux)
 ```bash

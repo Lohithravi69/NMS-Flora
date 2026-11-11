@@ -15,11 +15,16 @@ import hashlib
 import json
 import logging
 import os
+import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, date
 from decimal import Decimal
 from typing import List, Dict, Any, Optional, Callable
+
+_src_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+if _src_dir not in sys.path:
+    sys.path.insert(0, _src_dir)
 
 from core.calculation import calculate_line_item, parse_bag_weights
 from core.billing_cycle import BillingCycleManager
@@ -128,6 +133,10 @@ class DatabaseManager:
                 time.sleep(0.03 * (attempt + 1))
         if last_error:
             raise last_error
+
+    def run_write(self, work: Callable[[sqlite3.Connection], Any]) -> Any:
+        """Public wrapper for a serialized write unit (used by feature managers)."""
+        return self._run_write(work)
 
     def _init_db(self):
         """Initializes tables adhering to the specification schema."""
@@ -340,6 +349,67 @@ class DatabaseManager:
                     (self.db_id,),
                 )
 
+            # One row per cycle that has been closed and prepared for dealer
+            # dispatch. A run is never deleted.
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cycle_dispatch_runs (
+                cycle_key TEXT PRIMARY KEY,
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                display_name TEXT,
+                status TEXT NOT NULL DEFAULT 'RUNNING',
+                triggered_by TEXT,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                dealer_count INTEGER NOT NULL DEFAULT 0,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0,
+                note TEXT
+            )
+            """)
+
+            # Frozen dealer bills. payload_json and the PDF are immutable once
+            # inserted; later ledger edits never rewrite these rows.
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS cycle_dispatches (
+                dispatch_id TEXT PRIMARY KEY,
+                cycle_key TEXT NOT NULL,
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                dealer_id TEXT NOT NULL,
+                dealer_name TEXT NOT NULL,
+                dealer_phone TEXT,
+                recipient TEXT,
+                bill_no TEXT NOT NULL,
+                frozen_at TEXT NOT NULL,
+                frozen_by TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                payload_sha256 TEXT NOT NULL,
+                pdf_path TEXT NOT NULL,
+                pdf_sha256 TEXT NOT NULL,
+                pdf_bytes INTEGER NOT NULL DEFAULT 0,
+                channel TEXT NOT NULL DEFAULT 'WHATSAPP',
+                provider TEXT,
+                status TEXT NOT NULL DEFAULT 'QUEUED',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                last_attempt_at TEXT,
+                sent_at TEXT,
+                provider_message_id TEXT,
+                last_error TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(cycle_key, dealer_id)
+            )
+            """)
+            cursor.execute("PRAGMA table_info(cycle_dispatches)")
+            dispatch_cols = [r[1] for r in cursor.fetchall()]
+            if 'provider_message_id' not in dispatch_cols:
+                try:
+                    cursor.execute(
+                        "ALTER TABLE cycle_dispatches ADD COLUMN provider_message_id TEXT"
+                    )
+                except sqlite3.OperationalError:
+                    pass
+
             # Populate smart print_code defaults for any flowers missing them
             try:
                 cursor.execute("SELECT flower_id, flower_name, print_code FROM flower_varieties")
@@ -381,6 +451,9 @@ class DatabaseManager:
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_revisions_tx ON transaction_revisions(transaction_id, revision_number)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_events(entity_type, entity_id)")
             cursor.execute("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_cycle ON cycle_dispatches(cycle_key, status)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_dealer ON cycle_dispatches(dealer_id)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_status ON cycle_dispatches(status)")
 
             conn.commit()
 
@@ -446,6 +519,39 @@ class DatabaseManager:
                 'location': clean_loc,
                 'phone': phone.strip(),
                 'is_new': True
+            }
+
+        return self._run_write(work)
+
+    def update_dealer_phone(self, dealer_id: str, phone: str, actor: str = "OWNER") -> Dict[str, Any]:
+        """Stores the dealer's WhatsApp number, keeping the old value in audit."""
+        clean = (phone or '').strip()
+
+        def work(conn: sqlite3.Connection) -> Dict[str, Any]:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT dealer_id, dealer_name, phone FROM dealers WHERE dealer_id = ?",
+                (dealer_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                raise ValueError(f"Dealer {dealer_id} not found.")
+            old_phone = row['phone'] or ''
+            cursor.execute(
+                "UPDATE dealers SET phone = ? WHERE dealer_id = ?",
+                (clean, dealer_id),
+            )
+            self._log_audit(
+                conn, "UPDATE_DEALER_PHONE", "DEALER", dealer_id,
+                f"WhatsApp number for {row['dealer_name']} changed from "
+                f"'{old_phone or '-'}' to '{clean or '-'}'",
+                actor=actor,
+            )
+            return {
+                'dealer_id': dealer_id,
+                'dealer_name': row['dealer_name'],
+                'phone': clean,
+                'previous_phone': old_phone,
             }
 
         return self._run_write(work)

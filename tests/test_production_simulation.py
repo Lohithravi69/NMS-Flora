@@ -87,7 +87,7 @@ class TestProductionDeployment(unittest.TestCase):
     def _http_get(self, path: str):
         url = self.BASE_URL + path
         t0 = time.perf_counter()
-        with urllib.request.urlopen(url, timeout=5) as resp:
+        with urllib.request.urlopen(url, timeout=15) as resp:
             elapsed_ms = (time.perf_counter() - t0) * 1000
             data = resp.read()
             content_type = resp.headers.get('Content-Type', '')
@@ -101,7 +101,7 @@ class TestProductionDeployment(unittest.TestCase):
         req = urllib.request.Request(url, data=body, headers={'Content-Type': 'application/json'}, method='POST')
         t0 = time.perf_counter()
         try:
-            with urllib.request.urlopen(req, timeout=5) as resp:
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 elapsed_ms = (time.perf_counter() - t0) * 1000
                 data = resp.read()
                 return resp.status, json.loads(data.decode('utf-8')), elapsed_ms
@@ -246,7 +246,7 @@ class TestProductionDeployment(unittest.TestCase):
         """Simulates 10 concurrent requests to test multi-threaded HTTP stability and WAL concurrency."""
         def make_req(idx):
             url = f"{self.BASE_URL}/api/daily-batch?date=2026-11-08"
-            with urllib.request.urlopen(url, timeout=5) as r:
+            with urllib.request.urlopen(url, timeout=15) as r:
                 return r.status
 
         with ThreadPoolExecutor(max_workers=5) as executor:

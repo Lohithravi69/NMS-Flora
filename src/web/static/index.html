@@ -743,6 +743,7 @@
     <button onclick="switchTab('tab-print')">🖨️ Dealer Print Center (A4 Dual-Slip)</button>
     <button onclick="switchTab('tab-approvals')">🛡️ Owner Approval Queue <span id="badge-approval-count" class="badge-count" style="display:none;">0</span></button>
     <button onclick="switchTab('tab-archive')">📦 15-Day Cycle CSV Archive</button>
+    <button onclick="switchTab('tab-dispatch')">📲 Cycle WhatsApp Bills</button>
   </nav>
 
   <main class="container">
@@ -1220,6 +1221,101 @@
       </div>
     </section>
 
+    <!-- TAB 7: AUTOMATIC CYCLE BILL WHATSAPP DISPATCH -->
+    <section id="tab-dispatch" class="tab-content">
+      <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid #25D366;">
+        <div class="card-title">
+          <span>📲 Automatic Cycle Bill Delivery (WhatsApp PDF)</span>
+          <button class="btn btn-sm btn-outline" onclick="refreshDispatchTab()">🔄 Refresh</button>
+        </div>
+        <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+          At the end of each 15-day cycle every dealer's bill is frozen, saved as an
+          immutable PDF, and sent automatically to that dealer's WhatsApp number.
+          A later ledger correction never changes an issued bill.
+        </p>
+        <div id="dispatch-config-box" style="padding: 1rem; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc; font-size: 0.86rem;">
+          Checking WhatsApp configuration…
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-title"><span>🧾 Freeze &amp; Send a Cycle Now</span></div>
+        <div style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
+          <div class="form-group">
+            <label>Cycle Month</label>
+            <input type="month" id="dispatch-cycle-month" style="background: white;">
+          </div>
+          <div class="form-group">
+            <label>Cycle Half</label>
+            <select id="dispatch-cycle-half" style="background: white;">
+              <option value="H1">1st – 15th (H1)</option>
+              <option value="H2">16th – Month End (H2)</option>
+            </select>
+          </div>
+          <label style="display: flex; gap: 0.45rem; align-items: center; font-size: 0.85rem; font-weight: 600; height: 38px;">
+            <input type="checkbox" id="dispatch-send-now" checked style="width: auto;">
+            Send to WhatsApp after freezing
+          </label>
+          <button type="button" class="btn btn-primary" onclick="freezeAndSendCycle()" style="font-weight: 700;">
+            ❄️ Freeze &amp; Send Cycle Bills
+          </button>
+          <button type="button" class="btn btn-outline" onclick="loadDispatchList()">👁️ View Frozen Bills</button>
+        </div>
+        <p style="font-size: 0.78rem; color: var(--muted); margin-top: 0.75rem;">
+          Freezing is one-way: an issued bill is never regenerated. Running it again simply
+          returns the existing frozen bills without changing them.
+        </p>
+      </div>
+
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-title">
+          <span>📞 Dealer WhatsApp Numbers</span>
+          <span style="font-size: 0.8rem; color: var(--muted);">Indian mobile numbers are normalised to +91 automatically</span>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Dealer</th>
+                <th>Location</th>
+                <th>WhatsApp / Mobile Number</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="dispatch-dealer-rows">
+              <tr><td colspan="4" style="text-align:center; color: var(--muted);">Loading dealers…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📄 Frozen Cycle Bills &amp; Delivery Status</span>
+          <span id="dispatch-cycle-label" class="mono" style="font-size: 0.82rem; color: var(--muted);"></span>
+        </div>
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>Dealer</th>
+                <th>Bill No</th>
+                <th>WhatsApp</th>
+                <th>Status</th>
+                <th>Attempts</th>
+                <th>Sent At</th>
+                <th>Error</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dispatch-bill-rows">
+              <tr><td colspan="8" style="text-align:center; color: var(--muted);">Select a cycle and refresh.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- REASSIGN DEALER MODAL (Owner only if another dealer took flower) -->
@@ -1607,6 +1703,7 @@
       if (tabId === 'tab-print') loadCyclePrintPreview();
       if (tabId === 'tab-approvals') loadApprovalQueue();
       if (tabId === 'tab-archive') { loadArchiveList(); checkDataRetention(); loadMonthlyBillSummary(); }
+      if (tabId === 'tab-dispatch') { refreshDispatchTab(); }
     }
 
     async function loadMasterData() {
@@ -3912,7 +4009,7 @@
     }
 
     async function purgeOldData() {
-      alert('Permanent retention is enabled. Ledger records cannot be purged or deleted.\\n\\nUse the archive export to keep verified 15-day CSV snapshots.');
+      alert('Permanent retention is enabled. Ledger records cannot be purged or deleted.\n\nUse the archive export to keep verified 15-day CSV snapshots.');
     }
 
     // ==========================================
@@ -3998,15 +4095,15 @@
       const billNo = items[0].transaction_number || '1710';
       const label = cycleLabel || (printState ? printState.displayName : '15-Day Cycle');
 
-      let text = `🌸 *NMS FLOWERS - 15-DAY MANDI BILL* 🌸\\n`;
-      text += `Kalikamba Kamateshwarar Market, Hosur\\n`;
-      text += `Cell: +91 99442 71913 / +91 70101 02623\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*To Dealer:* ${dealerName}\\n`;
-      text += `*Bill No:* #${billNo}\\n`;
-      text += `*Billing Period:* ${label}\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*Items & Varieties (${items.length}):*\\n`;
+      let text = `🌸 *NMS FLOWERS - 15-DAY MANDI BILL* 🌸\n`;
+      text += `Kalikamba Kamateshwarar Market, Hosur\n`;
+      text += `Cell: +91 99442 71913 / +91 70101 02623\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*To Dealer:* ${dealerName}\n`;
+      text += `*Bill No:* #${billNo}\n`;
+      text += `*Billing Period:* ${label}\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*Items & Varieties (${items.length}):*\n`;
 
       items.forEach((it, idx) => {
         const sl = idx + 1;
@@ -4020,17 +4117,17 @@
         const qty = (it.billable_quantity !== undefined ? it.billable_quantity : (it.original_quantity || 0)).toFixed(1);
         const rate = Number(it.rate_per_unit || 0).toFixed(2);
         const amt = Number(it.amount || 0).toFixed(2);
-        text += `${sl}. ${itemDate} ${flower} [${pCode}]: ${qty}kg @ ₹${rate} = ₹${amt}\\n`;
+        text += `${sl}. ${itemDate} ${flower} [${pCode}]: ${qty}kg @ ₹${rate} = ₹${amt}\n`;
       });
 
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*Total Net Weight:* ${totalQty.toFixed(1)} kg\\n`;
-      text += `*15-DAY GRAND TOTAL:* ₹${totalAmt.toFixed(2)}\\n`;
-      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*Payment via UPI / Bank:*\\n`;
-      text += `GPay / PhonePe: +91 99442 71913\\n`;
-      text += `UPI ID: 9944271913@upi\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*Total Net Weight:* ${totalQty.toFixed(1)} kg\n`;
+      text += `*15-DAY GRAND TOTAL:* ₹${totalAmt.toFixed(2)}\n`;
+      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*Payment via UPI / Bank:*\n`;
+      text += `GPay / PhonePe: +91 99442 71913\n`;
+      text += `UPI ID: 9944271913@upi\n`;
       text += `_Thank you for your business!_ 🙏`;
 
       const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -4049,14 +4146,14 @@
       const totalAmt = dRecords.reduce((s, r) => s + Number(r.amount || 0), 0);
       const billNo = dRecords[0].transaction_number || '1710';
 
-      let text = `🌸 *NMS FLOWERS - DAILY MANDI BILL* 🌸\\n`;
-      text += `Kalikamba Kamateshwarar Market, Hosur\\n`;
-      text += `Cell: +91 99442 71913 / +91 70101 02623\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*To Dealer:* ${dealerName}\\n`;
-      text += `*Bill No:* #${billNo}\\n`;
-      text += `*Date:* ${dateVal}\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
+      let text = `🌸 *NMS FLOWERS - DAILY MANDI BILL* 🌸\n`;
+      text += `Kalikamba Kamateshwarar Market, Hosur\n`;
+      text += `Cell: +91 99442 71913 / +91 70101 02623\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*To Dealer:* ${dealerName}\n`;
+      text += `*Bill No:* #${billNo}\n`;
+      text += `*Date:* ${dateVal}\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
       dRecords.forEach((it, idx) => {
         const sl = idx + 1;
         const flower = it.flower_name_snapshot || 'Flower';
@@ -4066,19 +4163,242 @@
         const net = Number(it.billable_quantity || 0).toFixed(1);
         const rate = Number(it.rate_per_unit || 0).toFixed(2);
         const amt = Number(it.amount || 0).toFixed(2);
-        text += `${sl}. ${flower} [${pCode}]: ${gross}kg less ${less}kg = ${net}kg @ ₹${rate} = ₹${amt}\\n`;
+        text += `${sl}. ${flower} [${pCode}]: ${gross}kg less ${less}kg = ${net}kg @ ₹${rate} = ₹${amt}\n`;
       });
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `*Total Gross:* ${totalGross.toFixed(1)} kg | *Less:* ${totalLess.toFixed(1)} kg\\n`;
-      text += `*Total Net:* ${totalNet.toFixed(1)} kg\\n`;
-      text += `*Total Amount:* ₹${totalAmt.toFixed(2)}\\n`;
-      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\\n`;
-      text += `━━━━━━━━━━━━━━━━━━━━━\\n`;
-      text += `GPay / PhonePe: +91 99442 71913 | UPI: 9944271913@upi\\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `*Total Gross:* ${totalGross.toFixed(1)} kg | *Less:* ${totalLess.toFixed(1)} kg\n`;
+      text += `*Total Net:* ${totalNet.toFixed(1)} kg\n`;
+      text += `*Total Amount:* ₹${totalAmt.toFixed(2)}\n`;
+      text += `*(Rupees ${numberToWordsIndian(totalAmt)} Only)*\n`;
+      text += `━━━━━━━━━━━━━━━━━━━━━\n`;
+      text += `GPay / PhonePe: +91 99442 71913 | UPI: 9944271913@upi\n`;
       text += `_Thank you!_ 🙏`;
 
       const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
       window.open(waUrl, '_blank');
+    }
+
+    // ==========================================
+    // 11. AUTOMATIC CYCLE BILL WHATSAPP DISPATCH
+    // ==========================================
+    function dispatchCycleKey() {
+      const month = (document.getElementById('dispatch-cycle-month') || {}).value || '';
+      const half = (document.getElementById('dispatch-cycle-half') || {}).value || 'H1';
+      return month ? `${month}-${half}` : '';
+    }
+
+    function dispatchStatusBadge(status) {
+      const colors = {
+        SENT: 'background:#ecfdf5;color:#047857;border:1px solid #86efac;',
+        QUEUED: 'background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;',
+        SENDING: 'background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;',
+        FAILED: 'background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;',
+        PENDING_CONFIG: 'background:#fffbeb;color:#92400e;border:1px solid #fcd34d;',
+        MISSING_PHONE: 'background:#fef2f2;color:#9a3412;border:1px solid #fdba74;'
+      };
+      return `<span style="${colors[status] || 'background:#f1f5f9;color:#475569;'}padding:2px 8px;border-radius:4px;font-size:0.74rem;font-weight:800;">${esc(status || '-')}</span>`;
+    }
+
+    async function loadDispatchStatus() {
+      const box = document.getElementById('dispatch-config-box');
+      if (!box) return null;
+      try {
+        const res = await fetch('/api/cycle/status');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to read dispatch status.');
+
+        const wa = data.whatsapp || {};
+        const cycle = data.latest_completed_cycle || data.current_cycle || {};
+        const configured = wa.configured
+          ? '<span style="background:#ecfdf5;color:#047857;padding:2px 8px;border-radius:4px;font-weight:800;">✅ WhatsApp configured</span>'
+          : '<span style="background:#fffbeb;color:#92400e;padding:2px 8px;border-radius:4px;font-weight:800;">⚠️ WhatsApp not configured — bills are frozen and saved as PDF</span>';
+
+        box.innerHTML = `
+          <div style="display:flex;gap:1.25rem;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
+              ${configured}
+              <span style="background:#f0fdf4;color:#166534;padding:2px 8px;border-radius:4px;font-weight:700;">Auto dispatch: ${data.auto_dispatch_enabled ? 'ON' : 'OFF'}</span>
+              <span style="color:var(--muted);">Grace: ${esc(data.grace_minutes)} min after cycle end</span>
+            </div>
+            <div style="color:var(--muted);">Server time: <strong>${esc((data.now || '').replace('T', ' '))}</strong> (${esc(data.timezone)})</div>
+          </div>
+          <div style="margin-top:0.75rem;display:flex;gap:1.5rem;flex-wrap:wrap;">
+            <div>Latest closed cycle: <strong>${esc(cycle.display_name || '-')}</strong> <span class="mono">(${esc(cycle.cycle_key || '-')})</span></div>
+            <div>PDF folder: <span class="mono">${esc(data.bills_dir || '-')}</span></div>
+          </div>
+          ${wa.configured ? '' : '<div style="margin-top:0.75rem;font-size:0.82rem;color:#92400e;">Set <span class="mono">NMS_FLORA_WHATSAPP_TOKEN</span> and <span class="mono">NMS_FLORA_WHATSAPP_PHONE_ID</span> on the host, then restart the service. Bills frozen meanwhile can be retried here without regenerating them.</div>'}
+        `;
+
+        const monthInput = document.getElementById('dispatch-cycle-month');
+        const halfInput = document.getElementById('dispatch-cycle-half');
+        if (monthInput && !monthInput.value && cycle.cycle_key) {
+          monthInput.value = cycle.cycle_key.slice(0, 7);
+        }
+        if (halfInput && cycle.cycle_key) {
+          halfInput.value = cycle.cycle_key.slice(-2);
+        }
+        return data;
+      } catch (err) {
+        box.innerHTML = `<span style="color:#b91c1c;font-weight:700;">${esc(err.message || err)}</span>`;
+        return null;
+      }
+    }
+
+    async function loadDealerPhones() {
+      const tbody = document.getElementById('dispatch-dealer-rows');
+      if (!tbody) return;
+      try {
+        const res = await fetch('/api/dealers');
+        const dealers = await res.json();
+        if (!Array.isArray(dealers)) throw new Error('Unable to load dealers.');
+        if (dealers.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No dealers yet.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = dealers.map(d => `
+          <tr>
+            <td><strong>${esc(d.dealer_name)}</strong></td>
+            <td>${esc(d.location || '-')}</td>
+            <td>
+              <input type="tel" id="dealer-phone-${esc(d.dealer_id)}" value="${esc(d.phone || '')}"
+                     placeholder="+91 99442 71913" style="background:white;min-width:190px;">
+            </td>
+            <td>
+              <button type="button" class="btn btn-sm btn-primary"
+                      onclick="saveDealerPhone('${esc(d.dealer_id)}')">💾 Save</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#b91c1c;">${esc(err.message || err)}</td></tr>`;
+      }
+    }
+
+    async function saveDealerPhone(dealerId) {
+      const input = document.getElementById(`dealer-phone-${dealerId}`);
+      if (!input) return;
+      try {
+        const res = await fetch('/api/dealers/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dealer_id: dealerId, phone: input.value, actor: 'OWNER' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not save number.');
+        input.value = data.dealer.phone || '';
+        alert(`✅ WhatsApp number saved for ${data.dealer.dealer_name}.`);
+      } catch (err) {
+        alert(`❌ ${err.message || err}`);
+      }
+    }
+
+    async function loadDispatchList() {
+      const tbody = document.getElementById('dispatch-bill-rows');
+      const label = document.getElementById('dispatch-cycle-label');
+      if (!tbody) return;
+      const cycleKey = dispatchCycleKey();
+      if (label) label.textContent = cycleKey ? `Cycle ${cycleKey}` : '';
+      if (!cycleKey) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);">Select a cycle month first.</td></tr>';
+        return;
+      }
+      try {
+        const res = await fetch(`/api/cycle/dispatches?cycle_key=${encodeURIComponent(cycleKey)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Unable to load frozen bills.');
+        const rows = data.dispatches || [];
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--muted);">No bills frozen for ${esc(cycleKey)} yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map(r => {
+          const sent = r.sent_at ? String(r.sent_at).replace('T', ' ') : '-';
+          const retryBtn = r.status === 'SENT' ? '' :
+            `<button type="button" class="btn btn-sm btn-outline" onclick="retryCycleBill('${esc(r.dispatch_id)}')">🔁 Retry</button>`;
+          return `
+            <tr>
+              <td><strong>${esc(r.dealer_name)}</strong></td>
+              <td><code>#${esc(r.bill_no)}</code></td>
+              <td>${esc(r.recipient || r.dealer_phone || 'Not set')}</td>
+              <td>${dispatchStatusBadge(r.status)}</td>
+              <td style="text-align:center;">${esc(r.attempts || 0)}</td>
+              <td style="font-size:0.76rem;">${esc(sent)}</td>
+              <td style="font-size:0.74rem;color:#b91c1c;max-width:240px;">${esc(r.last_error || '')}</td>
+              <td style="white-space:nowrap;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="downloadCycleBill('${esc(r.dispatch_id)}')">📄 PDF</button>
+                ${retryBtn}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:#b91c1c;">${esc(err.message || err)}</td></tr>`;
+      }
+    }
+
+    async function freezeAndSendCycle() {
+      const cycleKey = dispatchCycleKey();
+      if (!cycleKey) {
+        alert('Please select the cycle month.');
+        return;
+      }
+      const send = !!(document.getElementById('dispatch-send-now') || {}).checked;
+      if (!confirm(`Freeze ${cycleKey} dealer bills${send ? ' and send them on WhatsApp' : ''}?\n\nAn issued bill cannot be changed afterwards.`)) {
+        return;
+      }
+      const btn = (typeof event !== 'undefined' && event && event.target) ? event.target : null;
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Working…'; }
+      try {
+        const res = await fetch('/api/cycle/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cycle_key: cycleKey, send: send, triggered_by: 'OWNER' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Cycle freeze failed.');
+        const r = data.result || {};
+        const counts = r.status_counts || {};
+        alert(`✅ ${cycleKey} frozen: ${r.dealer_count || 0} dealer bill(s).\n` +
+              `Sent: ${counts.SENT || 0} · Failed: ${counts.FAILED || 0} · ` +
+              `Pending config: ${counts.PENDING_CONFIG || 0} · Missing phone: ${counts.MISSING_PHONE || 0}`);
+        await refreshDispatchTab();
+      } catch (err) {
+        alert(`❌ ${err.message || err}`);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '❄️ Freeze & Send Cycle Bills'; }
+      }
+    }
+
+    async function retryCycleBill(dispatchId) {
+      try {
+        const res = await fetch('/api/cycle/retry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dispatch_id: dispatchId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Retry failed.');
+        const result = data.result || {};
+        if (result.sent) {
+          alert('✅ Bill sent on WhatsApp.');
+        } else {
+          const first = (result.results || [])[0] || {};
+          alert(`⚠️ Not sent: ${first.error || first.status || 'check WhatsApp configuration and dealer number.'}`);
+        }
+        await loadDispatchList();
+        await loadDispatchStatus();
+      } catch (err) {
+        alert(`❌ ${err.message || err}`);
+      }
+    }
+
+    function downloadCycleBill(dispatchId) {
+      window.open(`/api/cycle/dispatch/${encodeURIComponent(dispatchId)}/pdf`, '_blank');
+    }
+
+    async function refreshDispatchTab() {
+      await loadDispatchStatus();
+      await Promise.all([loadDealerPhones(), loadDispatchList()]);
     }
 
     // ==========================================

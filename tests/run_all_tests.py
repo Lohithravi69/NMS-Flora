@@ -27,6 +27,8 @@ def run_all_nms_flora_tests():
     from test_change_requests import TestApprovals
     from test_api_endpoints import TestAPIEndpoints
     from test_production_simulation import TestProductionDeployment
+    from test_cycle_dispatch import TestCycleDispatch
+    from test_dispatch_pdf import TestDispatchPDFAndWhatsApp
 
     suite.addTests(loader.loadTestsFromTestCase(TestCalculationEngine))
     suite.addTests(loader.loadTestsFromTestCase(TestLotAllocation))
@@ -37,6 +39,8 @@ def run_all_nms_flora_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestApprovals))
     suite.addTests(loader.loadTestsFromTestCase(TestAPIEndpoints))
     suite.addTests(loader.loadTestsFromTestCase(TestProductionDeployment))
+    suite.addTests(loader.loadTestsFromTestCase(TestCycleDispatch))
+    suite.addTests(loader.loadTestsFromTestCase(TestDispatchPDFAndWhatsApp))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

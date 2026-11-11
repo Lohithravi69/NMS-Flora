@@ -36,6 +36,11 @@ from core.calculation import calculate_line_item, parse_bag_weights
 from core.lot_allocation import LotAllocationManager
 from core.billing_cycle import BillingCycleManager
 from core.clock import now, now_iso, today_str, month_str, timezone_name
+from core.cycle_dispatch import (
+    CycleDispatchManager,
+    parse_cycle_key,
+    start_dispatch_scheduler,
+)
 
 PORT = int(os.environ.get('PORT', '8080'))
 DB_FILE = os.environ.get(
@@ -68,6 +73,7 @@ def _fallback_managers():
         _default_managers['db'] = db
         _default_managers['archive'] = ArchiveManager(db, archive_dir=ARCHIVE_DIR)
         _default_managers['approvals'] = ApprovalManager(db)
+        _default_managers['dispatch'] = CycleDispatchManager(db)
     return _default_managers
 
 
@@ -95,12 +101,14 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'db': server.db,
                 'archive': getattr(server, 'archive', None),
                 'approvals': getattr(server, 'approvals', None),
+                'dispatch': getattr(server, 'dispatch', None),
             }
         if managers is None:
             managers = _fallback_managers()
         self.db = managers['db']
         self.archive = managers['archive']
         self.approvals = managers['approvals']
+        self.dispatch = managers.get('dispatch')
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
 
     # ---------------------------------------------------------------- helpers
@@ -395,6 +403,33 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                     cursor.execute("SELECT * FROM dealers ORDER BY dealer_name")
                 rows = [dict(r) for r in cursor.fetchall()]
             self._send_json(rows)
+
+        elif path == '/api/cycle/status':
+            self._send_json(self.dispatch.status())
+
+        elif path == '/api/cycle/dispatches':
+            self._send_json(
+                self.dispatch.list_dispatches(query.get('cycle_key', [None])[0])
+            )
+
+        elif path.startswith('/api/cycle/dispatch/'):
+            parts = [p for p in path.split('/') if p]
+            dispatch_id = urllib.parse.unquote(parts[3]) if len(parts) > 3 else ''
+            if not dispatch_id:
+                raise ValueError("dispatch_id is required.")
+            if len(parts) >= 5 and parts[4] == 'pdf':
+                data, filename, _sha = self.dispatch.download_pdf(dispatch_id)
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/pdf')
+                self.send_header(
+                    'Content-Disposition', f'attachment; filename="{filename}"'
+                )
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.end_headers()
+                self.wfile.write(data)
+            else:
+                self._send_json(self.dispatch.get_dispatch(dispatch_id))
 
         elif path == '/api/flowers':
             q = query.get('q', [''])[0].strip().lower()
@@ -760,6 +795,42 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("Local mirror is not available.")
             self._send_json({'success': True, 'mirror': mirror.force_snapshot()})
 
+        elif path == '/api/cycle/dispatch':
+            cycle_key = (data.get('cycle_key') or '').strip() or None
+            if cycle_key:
+                parse_cycle_key(cycle_key)
+            result = self.dispatch.freeze_cycle(
+                cycle_key,
+                triggered_by=data.get('triggered_by') or 'OWNER',
+                dispatch=bool(data.get('send', True)),
+            )
+            self._send_json({'success': True, 'result': result})
+
+        elif path == '/api/cycle/retry':
+            dispatch_id = (data.get('dispatch_id') or '').strip()
+            cycle_key = (data.get('cycle_key') or '').strip() or None
+            if dispatch_id:
+                result = self.dispatch.retry_dispatch(dispatch_id)
+            elif cycle_key:
+                parse_cycle_key(cycle_key)
+                result = self.dispatch.dispatch_pending(
+                    cycle_key, force=bool(data.get('force', True))
+                )
+            else:
+                raise ValueError("dispatch_id or cycle_key is required.")
+            self._send_json({'success': True, 'result': result})
+
+        elif path == '/api/dealers/update':
+            dealer_id = (data.get('dealer_id') or '').strip()
+            if not dealer_id:
+                raise ValueError("dealer_id is required.")
+            result = self.db.update_dealer_phone(
+                dealer_id,
+                data.get('phone') or '',
+                actor=data.get('actor') or 'OWNER',
+            )
+            self._send_json({'success': True, 'dealer': result})
+
         elif path == '/api/data/purge-old':
             # Permanently disabled. Returning 410 makes the removal explicit.
             self._send_json({
@@ -803,6 +874,8 @@ def run_server(port=PORT):
     db = DatabaseManager(DB_FILE, local_dir=LOCAL_DIR)
     archive = ArchiveManager(db, archive_dir=ARCHIVE_DIR)
     approvals = ApprovalManager(db)
+    dispatch = CycleDispatchManager(db)
+    start_dispatch_scheduler(dispatch)
 
     while True:
         try:
@@ -810,10 +883,12 @@ def run_server(port=PORT):
                 httpd.db = db
                 httpd.archive = archive
                 httpd.approvals = approvals
+                httpd.dispatch = dispatch
                 print(f"NMS Flora Web Server running on http://localhost:{port}")
                 print(f"Database:     {DB_FILE}")
                 print(f"Local mirror: {LOCAL_DIR}")
                 print(f"Archive:      {ARCHIVE_DIR}")
+                print(f"Cycle bills:  {dispatch.bills_dir}")
                 print(f"Timezone:     {timezone_name()} (server clock is authoritative)")
                 lan = _lan_addresses(port)
                 if lan:

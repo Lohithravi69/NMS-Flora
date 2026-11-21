@@ -14,6 +14,18 @@ NMS Flora is engineered to run seamlessly across all hardware used in flower mar
 
 ---
 
+## 👑 0. Owner Executive Console (All Devices)
+
+The **Owner Console** provides business proprietors with complete executive control on any device (Windows Laptop, Linux PC, Android Phone, or Tablet) — allowing the owner to monitor the mandi floor, verify daily batches, approve changes, and dispatch cycle bills without interfering with counter billing operators.
+
+| Device | How to Launch Owner Console | Capabilities |
+| :--- | :--- | :--- |
+| **Windows** | Double-click [`Run_Owner_App.bat`](Run_Owner_App.bat) or create desktop shortcut via [`scripts/create_owner_shortcut.vbs`](scripts/create_owner_shortcut.vbs) | Dedicated Executive Window (`http://localhost:8080/#owner`) with full batch lock & approval controls |
+| **Linux** | Run [`./scripts/install_owner_desktop_icon.sh`](scripts/install_owner_desktop_icon.sh) to install [`NMS-Flora-Owner.desktop`](NMS-Flora-Owner.desktop) | 1-click launcher from Desktop & Application Menu |
+| **Android Phone / Tablet** | 1. Open app, tap top menu **"👑 Owner Console"**<br>2. Or long-press Android Home Screen PWA icon & select **"👑 Owner Console"** | Mobile-responsive executive deck: live sales pulse, 1-tap batch verify, WhatsApp batch dispatch, change approvals |
+
+---
+
 ## 🪟 1. Windows App Deployment
 
 ### Option A: Direct 1-Click Launcher (Recommended for Mandi Counters)

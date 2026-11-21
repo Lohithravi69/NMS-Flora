@@ -178,6 +178,33 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        menu.add(0, 1, 0, "👑 Owner Console");
+        menu.add(0, 2, 1, "⚡ Billing Counter Mode");
+        menu.add(0, 3, 2, "⚙️ Change Mandi Server IP");
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        String base = prefs.getString(KEY_SERVER_URL, DEFAULT_URL);
+        if (!base.startsWith("http://") && !base.startsWith("https://")) {
+            base = "http://" + base;
+        }
+        if (item.getItemId() == 1) {
+            webView.loadUrl(base + "/#owner");
+            return true;
+        } else if (item.getItemId() == 2) {
+            webView.loadUrl(base + "/#daily");
+            return true;
+        } else if (item.getItemId() == 3) {
+            showServerConfigDialog();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if ((keyCode == KeyEvent.KEYCODE_BACK) && webView.canGoBack()) {
             webView.goBack();

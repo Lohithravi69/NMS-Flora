@@ -71,5 +71,27 @@ class TestDeviceDeployment(unittest.TestCase):
         self.assertIn("icon-192.png", content)
         self.assertIn("icon-512.png", content)
 
+    def test_owner_app_launchers(self):
+        owner_bat = ROOT_DIR / "Run_Owner_App.bat"
+        self.assertTrue(owner_bat.exists(), "Run_Owner_App.bat should exist in root")
+        bat_content = owner_bat.read_text(encoding='utf-8')
+        self.assertIn("http://localhost:8080/#owner", bat_content)
+
+        owner_desktop = ROOT_DIR / "NMS-Flora-Owner.desktop"
+        self.assertTrue(owner_desktop.exists(), "NMS-Flora-Owner.desktop should exist in root")
+        desktop_content = owner_desktop.read_text(encoding='utf-8')
+        self.assertIn("Exec=xdg-open http://localhost:8080/#owner", desktop_content)
+
+        owner_installer = ROOT_DIR / "scripts" / "install_owner_desktop_icon.sh"
+        self.assertTrue(owner_installer.exists(), "install_owner_desktop_icon.sh should exist")
+
+        manifest_file = ROOT_DIR / "src" / "web" / "static" / "manifest.json"
+        manifest_text = manifest_file.read_text(encoding='utf-8')
+        self.assertIn("/#owner", manifest_text)
+
+        index_file = ROOT_DIR / "src" / "web" / "static" / "index.html"
+        index_text = index_file.read_text(encoding='utf-8')
+        self.assertIn("tab-owner", index_text)
+
 if __name__ == '__main__':
     unittest.main()

@@ -43,3 +43,17 @@ Thumbs.db
 venv/
 ENV/
 
+# Android build artifacts
+.gradle/
+android/.gradle/
+android/app/build/
+android/build/
+*.apk
+*.aab
+local.properties
+
+# PyInstaller / Desktop build outputs
+build/
+dist/
+
+

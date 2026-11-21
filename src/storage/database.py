@@ -1318,6 +1318,50 @@ class DatabaseManager:
     def get_next_serial_no(self, tx_date: str) -> int:
         return self.get_next_dealer_serial_no(tx_date)
 
+    def get_sync_state(self, date_str: Optional[str] = None) -> Dict[str, Any]:
+        """Returns lightweight synchronization state for real-time multi-device sync.
+
+        Monotonically changes whenever any bill, row, dealer, or flower is added,
+        edited, voided, or audited across the entire system.
+        """
+        tx_date = (date_str or today_str()).strip()
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM audit_events")
+            row = cursor.fetchone()
+            max_audit_id, audit_count = (row[0], row[1]) if row else (0, 0)
+
+            cursor.execute("SELECT COUNT(*) FROM transactions")
+            tx_count = cursor.fetchone()[0]
+
+            cursor.execute("SELECT COUNT(*) FROM dealers")
+            dealer_count = cursor.fetchone()[0]
+
+            cursor.execute("SELECT COUNT(*) FROM flower_varieties")
+            flower_count = cursor.fetchone()[0]
+
+            cursor.execute(
+                "SELECT COALESCE(MAX(dealer_serial_no), 0), COUNT(*) "
+                "FROM transactions WHERE transaction_date = ? AND bill_status != 'CANCELLED'",
+                (tx_date,)
+            )
+            s_row = cursor.fetchone()
+            max_serial, day_tx_count = (s_row[0], s_row[1]) if s_row else (0, 0)
+
+        version = (max_audit_id * 1000000) + tx_count + getattr(self, '_data_version_bump', 0)
+        return {
+            'version': version,
+            'audit_id': max_audit_id,
+            'tx_count': tx_count,
+            'dealer_count': dealer_count,
+            'flower_count': flower_count,
+            'date': tx_date,
+            'day_tx_count': day_tx_count,
+            'next_serial': max_serial + 1,
+            'server_time': now_iso(),
+            'dual_storage': bool(getattr(self, 'mirror', None)),
+        }
+
     def update_transaction_entry(
         self,
         transaction_id: str,

@@ -304,6 +304,11 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'utc_offset_seconds': int(current.utcoffset().total_seconds()),
             })
 
+        elif path == '/api/sync/state':
+            date_val = query.get('date', [''])[0].strip() or None
+            state = self.db.get_sync_state(date_val)
+            self._send_json(state)
+
         elif path == '/api/system/network':
             ips = []
             try:

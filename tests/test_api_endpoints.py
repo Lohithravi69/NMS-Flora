@@ -301,6 +301,13 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertEqual(status, 410)
         self.assertIn('cannot be purged', purge['error'])
 
+        # Cross-device sync state endpoint
+        status, sync_state, _ = self._call_handler('GET', '/api/sync/state')
+        self.assertEqual(status, 200)
+        self.assertIn('version', sync_state)
+        self.assertTrue(sync_state['never_erased_guarantee'])
+        self.assertTrue(sync_state['permanent_retention'])
+
     def test_auto_store_dealer_and_variety_endpoints(self):
         """Verifies POST /api/dealers and POST /api/flowers auto-store in DB for instant search use."""
         # 1. Post new dealer

@@ -715,17 +715,23 @@
         <div style="font-weight: 600;">Arulimigu Kalikamba Kamateshwarar Flower Market, Hosur</div>
         <div style="font-size: 0.74rem; color: #94a3b8;">Suppliers &amp; Commission Agent | Cell: +91 99442 71913, +91 70101 02623</div>
         <div style="display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin-top: 4px; font-size: 0.72rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-sm" style="background: #f59e0b; color: #0f172a; border: none; font-weight: 800; padding: 2px 10px; border-radius: 4px; font-size: 0.74rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.2);" onclick="switchTab('tab-owner')">
+            👑 Owner Console
+          </button>
           <button type="button" class="btn btn-sm" style="background: #0284c7; color: white; border: none; font-weight: 700; padding: 2px 9px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" onclick="openConnectDeviceModal()">
             📱 All Devices (Win / Tab / Mobile)
           </button>
           <button id="pwa-install-btn" class="btn btn-sm" style="display: none; background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer;" onclick="promptPWAInstall()">
             📲 Install App
           </button>
-          <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
-            💾 DB Stored (WAL Mode)
+          <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            💾 DB Stored (WAL Mode) | 🔒 Zero-Erasure
           </span>
-          <span style="background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
-            ⚡ Local Cache Active (0ms)
+          <span id="cross-device-sync-badge" style="background: #f0fdf4; color: #15803d; border: 1px solid #86efac; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            ⚡ Cross-Device Sync: Active
+          </span>
+          <span id="device-local-storage-badge" style="background: #fdf4ff; color: #a21caf; border: 1px solid #f0abfc; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            💾 Local Device Mirror: Active | Local Cache Active (0ms)
           </span>
           <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             🕒 Server time: connecting…
@@ -744,6 +750,7 @@
 
   <!-- Navigation Tabs -->
   <nav class="tabs">
+    <button id="btn-tab-owner" onclick="switchTab('tab-owner')" style="background: #fffbeb; color: #b45309; font-weight: 700;">👑 Owner Console</button>
     <button class="active" onclick="switchTab('tab-daily')">⚡ Daily Dealer Sales Record</button>
     <button onclick="switchTab('tab-sections')">👥 Separated Dealer Bills</button>
     <button onclick="switchTab('tab-registers')">📖 Dealer Ledger & History</button>
@@ -754,6 +761,127 @@
   </nav>
 
   <main class="container">
+
+    <!-- TAB 0: OWNER EXECUTIVE CONSOLE -->
+    <section id="tab-owner" class="tab-content">
+      <!-- Owner Welcome & Security Banner -->
+      <div class="card" style="margin-bottom: 1.25rem; border-left: 5px solid #f59e0b; background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+          <div>
+            <h2 style="color: #92400e; font-size: 1.35rem; display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem;">
+              👑 Owner Executive Console
+              <span style="background: #fef3c7; color: #b45309; font-size: 0.7rem; padding: 0.2rem 0.5rem; border-radius: 4px; border: 1px solid #fde68a;">All-Device Command Deck</span>
+            </h2>
+            <p style="font-size: 0.85rem; color: #78350f;">
+              Arulimigu Kalikamba Kamateshwarar Flower Market, Hosur | Real-time Mandi Oversight, Batch Locking, Approvals &amp; WhatsApp Dispatch.
+            </p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button class="btn btn-sm btn-outline" onclick="loadOwnerDashboard()">🔄 Refresh Owner Data</button>
+            <button class="btn btn-sm btn-primary" onclick="switchTab('tab-daily')">⚡ Billing Counter Entry</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Mandi Today KPI Deck -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
+        <div class="card" style="padding: 1rem; border-top: 3px solid #10b981; background: white;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Today's Mandi Turnover</div>
+          <div id="owner-today-amount" style="font-size: 1.65rem; font-weight: 800; color: #047857; margin: 0.35rem 0;">₹ 0.00</div>
+          <div id="owner-today-tx-count" style="font-size: 0.76rem; color: #64748b;">0 line transactions committed</div>
+        </div>
+        <div class="card" style="padding: 1rem; border-top: 3px solid #0284c7; background: white;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Flowers Sold (Qty)</div>
+          <div id="owner-today-net-qty" style="font-size: 1.65rem; font-weight: 800; color: #0369a1; margin: 0.35rem 0;">0.0 kg</div>
+          <div id="owner-today-gross-less" style="font-size: 0.76rem; color: #64748b;">Gross: 0.0 kg | Less: 0.0 kg</div>
+        </div>
+        <div class="card" style="padding: 1rem; border-top: 3px solid #8b5cf6; background: white;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Active Buying Dealers</div>
+          <div id="owner-today-dealer-count" style="font-size: 1.65rem; font-weight: 800; color: #6d28d9; margin: 0.35rem 0;">0 Dealers</div>
+          <div style="font-size: 0.76rem; color: #64748b;">Hosur wholesale market buyers</div>
+        </div>
+        <div class="card" style="padding: 1rem; border-top: 3px solid #f59e0b; background: white;">
+          <div style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Daily Batch Lock Status</div>
+          <div id="owner-batch-status-badge" style="font-size: 1.2rem; font-weight: 800; color: #b45309; margin: 0.5rem 0;">CHECKING...</div>
+          <div id="owner-batch-subtext" style="font-size: 0.76rem; color: #64748b;">Awaiting status</div>
+        </div>
+      </div>
+
+      <!-- Action Grid: Critical Owner Actions -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; margin-bottom: 1.25rem;">
+        
+        <!-- Action Card 1: Daily Batch Verification -->
+        <div class="card" style="border-left: 4px solid #10b981;">
+          <div class="card-title">
+            <span>🛡️ 1-Tap Daily Mandi Verification</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+            When morning mandi sales finish, review and lock today's record. This seals transactions against operator edits.
+          </p>
+          <div id="owner-auth-banner-box" style="padding: 0.75rem; border-radius: 6px; background: #f8fafc; margin-bottom: 1rem; font-size: 0.85rem;">
+            Status: <strong id="owner-auth-box-status">Loading...</strong>
+          </div>
+          <button id="owner-btn-auth-batch" class="btn btn-success" style="width: 100%; font-weight: 700; padding: 0.65rem; display: none;" onclick="authenticateDayRecord()">
+            🛡️ Owner Verify &amp; Lock Today's Mandi Record
+          </button>
+        </div>
+
+        <!-- Action Card 2: Operator Change Approval Queue -->
+        <div class="card" style="border-left: 4px solid #0284c7;">
+          <div class="card-title">
+            <span>🛡️ Operator Change Requests</span>
+            <span id="owner-badge-pending-count" class="badge-count" style="display: inline-block;">0 Pending</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+            Operators cannot tamper with committed records. Rate or quantity adjustments require Owner approval.
+          </p>
+          <div id="owner-pending-approvals-list" style="max-height: 200px; overflow-y: auto; margin-bottom: 1rem; font-size: 0.85rem;">
+            <div style="color: #64748b; text-align: center; padding: 1rem;">No pending change requests. Ledger is in sync.</div>
+          </div>
+          <button class="btn btn-primary" style="width: 100%; font-weight: 700; padding: 0.65rem;" onclick="switchTab('tab-approvals')">
+            📋 Open Full Approval Queue
+          </button>
+        </div>
+
+        <!-- Action Card 3: 15-Day WhatsApp Settlement Dispatch -->
+        <div class="card" style="border-left: 4px solid #25d366;">
+          <div class="card-title">
+            <span>📲 15-Day Cycle WhatsApp Dispatch</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+            Automated WhatsApp Cloud dispatch for 1st–15th and 16th–Month-End cycles. Freezes tamper-proof PDFs with deity emblem and dispatches directly to dealer phones.
+          </p>
+          <div id="owner-dispatch-quick-info" style="padding: 0.75rem; border-radius: 6px; background: #f0fdf4; border: 1px solid #bbf7d0; margin-bottom: 1rem; font-size: 0.85rem; color: #166534;">
+            Latest Cycle: <strong id="owner-dispatch-cycle-name">Loading...</strong>
+          </div>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-success" style="flex: 1; font-weight: 700; padding: 0.65rem; background: #16a34a;" onclick="switchTab('tab-dispatch')">
+              📲 Open WhatsApp Dispatch Deck
+            </button>
+            <button class="btn btn-outline" style="padding: 0.65rem;" onclick="switchTab('tab-archive')">
+              📦 CSV Archive
+            </button>
+          </div>
+        </div>
+
+        <!-- Action Card 4: Cryptographic Ledger Audit & Health -->
+        <div class="card" style="border-left: 4px solid #6d28d9;">
+          <div class="card-title">
+            <span>🔒 Ledger Cryptographic Audit Trail</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 1rem;">
+            Validates SHA-256 hash chains across all revisions and audit events. Ensures zero-tampering guarantee.
+          </p>
+          <div id="owner-audit-result-box" style="padding: 0.75rem; border-radius: 6px; background: #f8fafc; border: 1px solid var(--border); margin-bottom: 1rem; font-size: 0.85rem;">
+            Status: <strong id="owner-audit-status-text">Click below to verify chain</strong>
+          </div>
+          <button class="btn btn-outline" style="width: 100%; font-weight: 700; padding: 0.65rem;" onclick="verifyOwnerAuditChain()">
+            🔍 Run Cryptographic Audit Verification
+          </button>
+        </div>
+
+      </div>
+    </section>
 
     <!-- TAB 1: DAILY DEALER SALES RECORD -->
     <section id="tab-daily" class="tab-content active">
@@ -1859,6 +1987,18 @@
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
         const text = document.getElementById('sync-text');
+        const crossBadge = document.getElementById('cross-device-sync-badge');
+        const localBadge = document.getElementById('device-local-storage-badge');
+
+        if (crossBadge) {
+          crossBadge.innerHTML = `⚡ Live Synced (v${state.version || 0})`;
+          crossBadge.style.background = '#f0fdf4';
+          crossBadge.style.color = '#15803d';
+          crossBadge.style.borderColor = '#86efac';
+        }
+        if (localBadge && state.day_tx_count !== undefined) {
+          localBadge.innerHTML = `💾 Device Mirror: ${state.day_tx_count} bills saved`;
+        }
 
         if (_lastSyncVersion === 0) {
           _lastSyncVersion = state.version;
@@ -1895,9 +2035,16 @@
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
         const text = document.getElementById('sync-text');
+        const crossBadge = document.getElementById('cross-device-sync-badge');
         if (text) text.textContent = "⚠️ Reconnecting...";
         if (dot) dot.style.background = "#f59e0b";
         if (badge) { badge.style.borderColor = "#f59e0b"; badge.style.background = "#fffbeb"; badge.style.color = "#b45309"; }
+        if (crossBadge) {
+          crossBadge.innerHTML = `⚠️ Offline (Viewing Device Local Storage)`;
+          crossBadge.style.background = '#fef2f2';
+          crossBadge.style.color = '#b91c1c';
+          crossBadge.style.borderColor = '#fca5a5';
+        }
       } finally {
         _isSyncInProgress = false;
       }
@@ -1922,6 +2069,7 @@
           else if (tid === 'tab-print') loadCyclePrintPreview();
           else if (tid === 'tab-approvals') loadApprovalQueue();
           else if (tid === 'tab-dispatch') refreshDispatchTab();
+          else if (tid === 'tab-owner' && typeof loadOwnerDashboard === 'function') loadOwnerDashboard();
         }
 
         const wfModal = document.getElementById('modal-send-all-bills');
@@ -1998,9 +2146,12 @@
     function switchTab(tabId) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('nav.tabs button').forEach(el => el.classList.remove('active'));
-      document.getElementById(tabId).classList.add('active');
-      event.target.classList.add('active');
+      const targetContent = document.getElementById(tabId);
+      if (targetContent) targetContent.classList.add('active');
+      const targetBtn = document.querySelector(`nav.tabs button[onclick*="${tabId}"]`);
+      if (targetBtn) targetBtn.classList.add('active');
 
+      if (tabId === 'tab-owner') loadOwnerDashboard();
       if (tabId === 'tab-daily') loadDailyRecords();
       if (tabId === 'tab-sections') loadDealerSections();
       if (tabId === 'tab-registers') loadLedgerData();
@@ -2008,6 +2159,108 @@
       if (tabId === 'tab-approvals') loadApprovalQueue();
       if (tabId === 'tab-archive') { loadArchiveList(); checkDataRetention(); loadMonthlyBillSummary(); }
       if (tabId === 'tab-dispatch') { refreshDispatchTab(); }
+    }
+
+    async function loadOwnerDashboard() {
+      try {
+        const todayInput = document.getElementById('tx-date');
+        const today = (todayInput ? todayInput.value : '') || new Date().toISOString().split('T')[0];
+        const [batchRes, auditRes, dispatchRes] = await Promise.all([
+          fetch(`/api/daily-batch?date=${today}`).then(r => r.json()).catch(() => null),
+          fetch('/api/approvals?status=PENDING').then(r => r.json()).catch(() => []),
+          fetch('/api/dispatch/status').then(r => r.json()).catch(() => null)
+        ]);
+
+        if (batchRes) {
+          const sum = batchRes.summary || {};
+          const b = batchRes.batch || {};
+          const elAmt = document.getElementById('owner-today-amount');
+          const elNet = document.getElementById('owner-today-net-qty');
+          const elGross = document.getElementById('owner-today-gross-less');
+          const elDealers = document.getElementById('owner-today-dealer-count');
+          const elTxCount = document.getElementById('owner-today-tx-count');
+
+          if (elAmt) elAmt.textContent = `₹ ${(sum.total_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+          if (elNet) elNet.textContent = `${(sum.total_net || 0).toFixed(1)} kg`;
+          if (elGross) elGross.textContent = `Gross: ${(sum.total_gross || 0).toFixed(1)} kg | Less: ${(sum.total_less || 0).toFixed(1)} kg`;
+          if (elDealers) elDealers.textContent = `${sum.dealer_count || 0} Dealers`;
+          if (elTxCount) elTxCount.textContent = `${sum.item_count || 0} line transactions committed`;
+
+          const statusBadge = document.getElementById('owner-batch-status-badge');
+          const subtext = document.getElementById('owner-batch-subtext');
+          const boxStatus = document.getElementById('owner-auth-box-status');
+          const authBtn = document.getElementById('owner-btn-auth-batch');
+
+          if (b.status === 'AUTHENTICATED') {
+            if (statusBadge) { statusBadge.textContent = '✓ VERIFIED'; statusBadge.style.color = '#047857'; }
+            if (subtext) subtext.textContent = `Verified by ${b.authenticated_by || 'Owner'}`;
+            if (boxStatus) boxStatus.innerHTML = `<span style="color: #047857; font-weight: 700;">✓ Authenticated &amp; Locked by ${b.authenticated_by || 'Owner'}</span>`;
+            if (authBtn) authBtn.style.display = 'none';
+          } else if (b.status === 'SAVED') {
+            if (statusBadge) { statusBadge.textContent = '⏳ AWAITING VERIFY'; statusBadge.style.color = '#b45309'; }
+            if (subtext) subtext.textContent = `Saved by ${b.saved_by || 'Operator'}. Needs Owner Lock.`;
+            if (boxStatus) boxStatus.innerHTML = `<span style="color: #b45309; font-weight: 700;">Ready for verification (Finalized by ${b.saved_by || 'Operator'})</span>`;
+            if (authBtn) {
+              authBtn.style.display = 'block';
+              authBtn.textContent = '🛡️ Owner Verify & Lock Today\'s Mandi Record';
+            }
+          } else {
+            if (statusBadge) { statusBadge.textContent = '⚡ RECORDING (DRAFT)'; statusBadge.style.color = '#0284c7'; }
+            if (subtext) subtext.textContent = 'Sales entry currently active at counter';
+            if (boxStatus) boxStatus.innerHTML = `<span>Operator is currently recording transactions.</span>`;
+            if (authBtn) authBtn.style.display = 'none';
+          }
+        }
+
+        const pending = Array.isArray(auditRes) ? auditRes : [];
+        const badgePending = document.getElementById('owner-badge-pending-count');
+        const listEl = document.getElementById('owner-pending-approvals-list');
+        if (badgePending) badgePending.textContent = `${pending.length} Pending`;
+
+        if (listEl) {
+          if (pending.length === 0) {
+            listEl.innerHTML = '<div style="color: #64748b; text-align: center; padding: 1rem;">No pending change requests. Ledger is in sync.</div>';
+          } else {
+            listEl.innerHTML = pending.map(req => `
+              <div style="background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.6rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <div>
+                  <strong>Bill #${req.transaction_number || ''} - ${req.dealer_name || ''}</strong><br>
+                  <span style="font-size: 0.75rem; color: #64748b;">${req.flower_name || ''}: ${req.field_name} ${req.old_value} &rarr; <strong>${req.new_value}</strong> (${req.reason || ''})</span>
+                </div>
+                <div style="display: flex; gap: 4px;">
+                  <button class="btn btn-sm btn-success" style="padding: 2px 8px; font-size: 0.75rem;" onclick="decideChangeRequest('${req.request_id}', 'APPROVE')">Approve</button>
+                  <button class="btn btn-sm btn-danger" style="padding: 2px 8px; font-size: 0.75rem;" onclick="decideChangeRequest('${req.request_id}', 'REJECT')">Reject</button>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        if (dispatchRes) {
+          const cyc = dispatchRes.latest_cycle || {};
+          const elCycName = document.getElementById('owner-dispatch-cycle-name');
+          if (elCycName) {
+            elCycName.textContent = `${cyc.cycle_id || 'Active Cycle'} (${dispatchRes.configured ? 'WhatsApp Ready' : 'WhatsApp Token Setup Needed'})`;
+          }
+        }
+      } catch (err) {
+        console.warn('loadOwnerDashboard error:', err);
+      }
+    }
+
+    async function verifyOwnerAuditChain() {
+      const box = document.getElementById('owner-audit-status-text');
+      if (box) box.textContent = 'Verifying cryptographic SHA-256 chain...';
+      try {
+        const res = await fetch('/api/audit/verify').then(r => r.json());
+        if (res && res.valid) {
+          if (box) box.innerHTML = `<span style="color: #047857;">✓ Cryptographically Valid: ${res.checked} ledger events verified untampered.</span>`;
+        } else {
+          if (box) box.innerHTML = `<span style="color: #b91c1c;">⚠️ Broken chain at event ${res ? res.broken_event_id : 'unknown'}.</span>`;
+        }
+      } catch (err) {
+        if (box) box.textContent = 'Audit verify failed: ' + err.message;
+      }
     }
 
     async function loadMasterData() {
@@ -5546,6 +5799,25 @@
         alert("Link: " + urlInput.value);
       });
     }
+
+    // Hash Navigation (e.g., #owner for Executive Console, #dispatch for WhatsApp, #devices for QR sync)
+    function handleHashRouting() {
+      const hash = (window.location.hash || '').toLowerCase();
+      if (hash === '#owner') {
+        switchTab('tab-owner');
+      } else if (hash === '#dispatch') {
+        switchTab('tab-dispatch');
+      } else if (hash === '#approvals') {
+        switchTab('tab-approvals');
+      } else if (hash === '#daily') {
+        switchTab('tab-daily');
+      } else if (hash === '#devices') {
+        openConnectDeviceModal();
+      }
+    }
+
+    window.addEventListener('load', handleHashRouting);
+    window.addEventListener('hashchange', handleHashRouting);
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

@@ -27,5 +27,28 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "👑 Owner Console",
+      "short_name": "Owner",
+      "description": "Executive Mandi Owner Command Deck & Approvals",
+      "url": "/#owner",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "⚡ Live Mandi Sales",
+      "short_name": "Sales",
+      "description": "Daily dealer sales record and rapid billing",
+      "url": "/#daily",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "📲 WhatsApp Bills",
+      "short_name": "WhatsApp",
+      "description": "15-day cycle WhatsApp bill dispatch",
+      "url": "/#dispatch",
+      "icons": [{ "src": "/img/icon-192.png", "sizes": "192x192" }]
+    }
   ]
 }

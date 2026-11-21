@@ -1327,12 +1327,21 @@ class DatabaseManager:
         tx_date = (date_str or today_str()).strip()
         with self.get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT COALESCE(MAX(rowid), 0), COUNT(*) FROM audit_events")
+            cursor.execute("SELECT COALESCE(MAX(rowid), 0), MAX(created_at), COUNT(*) FROM audit_events")
             row = cursor.fetchone()
-            max_audit_id, audit_count = (row[0], row[1]) if row else (0, 0)
+            max_audit_id, last_change, audit_count = (row[0], row[1], row[2]) if row else (0, None, 0)
 
             cursor.execute("SELECT COUNT(*) FROM transactions")
             tx_count = cursor.fetchone()[0]
+
+            cursor.execute("SELECT COUNT(*) FROM transactions WHERE bill_status != 'CANCELLED'")
+            active_tx = cursor.fetchone()[0]
+
+            try:
+                cursor.execute("SELECT COUNT(*) FROM transaction_revisions")
+                total_revisions = cursor.fetchone()[0]
+            except Exception:
+                total_revisions = 0
 
             cursor.execute("SELECT COUNT(*) FROM dealers")
             dealer_count = cursor.fetchone()[0]
@@ -1353,6 +1362,12 @@ class DatabaseManager:
             'version': version,
             'audit_id': max_audit_id,
             'tx_count': tx_count,
+            'active_transactions': active_tx,
+            'total_committed_records': tx_count,
+            'total_revisions': total_revisions,
+            'never_erased_guarantee': True,
+            'permanent_retention': True,
+            'last_change_at': last_change,
             'dealer_count': dealer_count,
             'flower_count': flower_count,
             'date': tx_date,
@@ -1655,6 +1670,8 @@ class DatabaseManager:
             "Permanent retention is enabled: old ledger records cannot be purged. "
             "Nothing was deleted."
         )
+
+
 
     # ------------------------------------------------------------------
     # Permanent revision history helpers

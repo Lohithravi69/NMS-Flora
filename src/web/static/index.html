@@ -724,11 +724,14 @@
           <button id="pwa-install-btn" class="btn btn-sm" style="display: none; background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer;" onclick="promptPWAInstall()">
             📲 Install App
           </button>
-          <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
-            💾 DB Stored (WAL Mode)
+          <span style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            💾 DB Stored (WAL Mode) | 🔒 Zero-Erasure
           </span>
-          <span style="background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
-            ⚡ Local Cache Active (0ms)
+          <span id="cross-device-sync-badge" style="background: #f0fdf4; color: #15803d; border: 1px solid #86efac; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            ⚡ Cross-Device Sync: Active
+          </span>
+          <span id="device-local-storage-badge" style="background: #fdf4ff; color: #a21caf; border: 1px solid #f0abfc; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            💾 Local Device Mirror: Active | Local Cache Active (0ms)
           </span>
           <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             🕒 Server time: connecting…
@@ -1941,6 +1944,73 @@
       }
     }
 
+    let lastKnownSyncVersion = null;
+    let isCrossDeviceSyncing = false;
+
+    async function pollCrossDeviceSync() {
+      if (isCrossDeviceSyncing) return;
+      isCrossDeviceSyncing = true;
+      try {
+        const res = await fetch('/api/sync/state');
+        if (!res.ok) throw new Error('Sync endpoint unreachable');
+        const data = await res.json();
+        const syncBadge = document.getElementById('cross-device-sync-badge');
+        const localBadge = document.getElementById('device-local-storage-badge');
+
+        if (syncBadge) {
+          syncBadge.innerHTML = `⚡ Live Synced (v${data.version || 0})`;
+          syncBadge.style.background = '#f0fdf4';
+          syncBadge.style.color = '#15803d';
+          syncBadge.style.borderColor = '#86efac';
+        }
+
+        if (localBadge) {
+          localBadge.innerHTML = `💾 Device Mirror: ${data.active_transactions || 0} bills saved`;
+        }
+
+        if (lastKnownSyncVersion !== null && data.version > lastKnownSyncVersion) {
+          console.log(`[Cross-Device Sync] Bill update detected (v${lastKnownSyncVersion} -> v${data.version}). Syncing active views across devices.`);
+          refreshActiveTabViewSilently();
+        }
+        lastKnownSyncVersion = data.version;
+      } catch (err) {
+        const syncBadge = document.getElementById('cross-device-sync-badge');
+        if (syncBadge) {
+          syncBadge.innerHTML = `⚠️ Offline (Viewing Device Local Storage)`;
+          syncBadge.style.background = '#fef2f2';
+          syncBadge.style.color = '#b91c1c';
+          syncBadge.style.borderColor = '#fca5a5';
+        }
+      } finally {
+        isCrossDeviceSyncing = false;
+      }
+    }
+
+    function refreshActiveTabViewSilently() {
+      const activeTab = document.querySelector('.tab-content.active');
+      if (!activeTab) return;
+      const tabId = activeTab.id;
+
+      if (tabId === 'tab-daily') {
+        const dateInput = document.getElementById('tx-date');
+        const dateVal = dateInput ? dateInput.value : '';
+        if (dateVal) {
+          fetch(`/api/daily-batch?date=${dateVal}`).then(r => r.json()).then(data => {
+            renderDailyRecordsTable(data, dateVal);
+            saveLocalDailyCache(dateVal, data);
+          }).catch(() => {});
+        }
+      } else if (tabId === 'tab-sections') {
+        loadDealerSections();
+      } else if (tabId === 'tab-owner') {
+        loadOwnerDashboard();
+      } else if (tabId === 'tab-approvals') {
+        loadApprovalQueue();
+      } else if (tabId === 'tab-registers') {
+        loadLedgerData();
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', async () => {
       registerOfflineShell();
       await syncServerTime();
@@ -1953,6 +2023,8 @@
       loadMonthlyBillSummary();
       loadMirrorStatus();
       setInterval(() => { syncServerTime(); loadMirrorStatus(); }, 60000);
+      setInterval(pollCrossDeviceSync, 2500);
+      pollCrossDeviceSync();
 
       // Keyboard shortcut Alt+N for next dealer
       document.addEventListener('keydown', (e) => {

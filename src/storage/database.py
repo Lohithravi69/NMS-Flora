@@ -1612,6 +1612,30 @@ class DatabaseManager:
             "Nothing was deleted."
         )
 
+    def get_sync_state(self) -> Dict[str, Any]:
+        """Returns the current database sequence version and zero-erasure stats for multi-device sync."""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COALESCE(MAX(rowid), 0), MAX(created_at) FROM audit_events")
+            row = cursor.fetchone()
+            version = row[0] if row else 0
+            last_change = row[1] if row else None
+            cursor.execute("SELECT COUNT(*) FROM transactions WHERE bill_status != 'CANCELLED'")
+            active_tx = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM transactions")
+            total_tx = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM transaction_revisions")
+            total_revisions = cursor.fetchone()[0]
+            return {
+                'version': version,
+                'last_change_at': last_change,
+                'active_transactions': active_tx,
+                'total_committed_records': total_tx,
+                'total_revisions': total_revisions,
+                'never_erased_guarantee': True,
+                'permanent_retention': True,
+            }
+
     # ------------------------------------------------------------------
     # Permanent revision history helpers
     # ------------------------------------------------------------------

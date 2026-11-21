@@ -304,6 +304,16 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'utc_offset_seconds': int(current.utcoffset().total_seconds()),
             })
 
+        elif path == '/api/sync/state':
+            sync_info = self.db.get_sync_state()
+            current = now()
+            sync_info.update({
+                'server_time': current.isoformat(),
+                'date': current.strftime('%Y-%m-%d'),
+                'dual_storage': bool(getattr(self.db, 'mirror', None)),
+            })
+            self._send_json(sync_info)
+
         elif path == '/api/system/network':
             ips = []
             try:

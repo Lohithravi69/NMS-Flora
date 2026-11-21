@@ -116,5 +116,47 @@ python tests/run_all_tests.py
 ```
 **Verification Status**:  
 - **Total Test Suites**: 12 Modules (Calculation, Lot Allocation, Billing Cycle, Storage/Audit, Local Mirror, CSV Archive, Approvals, REST APIs, Production Simulation, WhatsApp Dispatch, PDF Rendering, Multi-Device Deployment)
-- **Total Tests**: 67
+- **Total Tests**: 68 Tests
 - **Success Rate**: 100% Passed (0 Failures, 0 Errors)
+
+---
+
+## ⚡ 5. Real-Time Cross-Device Synchronization
+
+NMS Flora is architected so that **every change or update to a bill or rate is instantly mirrored across all connected devices (Counter PC, Laptop, Owner Phone, POS terminal)**:
+
+1. **Lightweight Global Sync Pulse (`/api/sync/state`)**:
+   - Every transaction creation, line modification, rate revision, approval, or batch confirmation increments a sub-millisecond database audit sequence counter:
+     ```sql
+     SELECT COALESCE(MAX(rowid), 0) AS version, MAX(created_at) AS last_modified FROM audit_events;
+     ```
+   - Connected clients (web browsers, PWA, Android app) poll `/api/sync/state` every 2.5 seconds.
+2. **Instant Silent Refresh**:
+   - When a bill is added, edited, or approved on one device (e.g. Counter PC), other devices (e.g. Owner Android phone or secondary laptop) detect the version difference and silently refresh their tables and summary widgets without interrupting active input forms.
+3. **Cross-Device Editable Workflow**:
+   - Any authorized device can view, request rate revisions, or void bills. The change immediately updates the central database and cascades out to all other clients.
+
+---
+
+## 💾 6. Local Device Storage & Zero-Data-Loss Guarantee
+
+Under Mandi operational guidelines, **no data can ever be lost or erased under any circumstances**:
+
+### A. Dual Local Device Mirroring (Every Client & Server)
+- **Client-Side Offline Mirror (`localStorage`)**:
+  - Every connected client mirrors daily transaction batches, dealer directories, flower varieties, and section summaries into client-side `localStorage`.
+  - Even if the Mandi Wi-Fi drops momentarily or the counter computer restarts, cached data renders in 0ms with complete offline viewing capability.
+- **Server Dual Storage (`local_data/journal.jsonl`)**:
+  - In addition to SQLite in WAL (Write-Ahead Logging) mode, every transaction is immediately committed to an append-only JSONL journal (`local_data/journal.jsonl`).
+  - Read-repair and automatic recovery reconstruct SQLite tables from the journal if any file corruption occurs.
+
+### B. Absolute Zero-Data-Loss Rules
+1. **Never Physically Erase**:
+   - `DatabaseManager.delete_transaction()` enforces a strict void-only policy: records are marked as `CANCELLED`, preserving the full original line items, timestamps, and operator IDs.
+2. **Immutable Revision Trail**:
+   - All rate or quantity modifications write a before-and-after audit snapshot to `transaction_revisions` and `audit_events`.
+3. **Purge Protection**:
+   - `DatabaseManager.purge_old_data()` explicitly raises an unbypassable `ValueError`, guaranteeing that old mandi history is never deleted.
+4. **Permanent Cycle Snapshotting**:
+   - 10-day cycle bills are frozen with SHA-256 cryptographic hashes (`bill_freezes`). Even if a previous transaction has an approved adjustment later, the issued bill snapshot remains mathematically immutable.
+

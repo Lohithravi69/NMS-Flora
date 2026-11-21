@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=NMS Flora
+GenericName=Wholesale Mandi Billing System
+Comment=Wholesale Flower Mandi Billing & Ledger System with Brother Printer Support
+Exec=xdg-open http://localhost:8080
+Icon=/home/lohith/Downloads/NMS-Flora/src/web/static/img/icon-192.png
+Terminal=false
+Categories=Office;Finance;Spreadsheet;
+StartupNotify=true
+Actions=OpenLAN;
+
+[Desktop Action OpenLAN]
+Name=Open LAN Wi-Fi Access
+Exec=xdg-open http://localhost:8080#devices

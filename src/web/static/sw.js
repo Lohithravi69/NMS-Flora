@@ -1,13 +1,14 @@
 // NMS Flora Service Worker - installable app shell with offline fallback.
 // The ledger itself always lives on the host server (LAN); API calls are
 // never cached so devices can never show stale billing data.
-const CACHE_NAME = 'nms-flora-cache-v3';
+const CACHE_NAME = 'nms-flora-cache-v4';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/img/lagumamma_devi_black.png',
-  '/img/lagumamma_devi_black_hires.png'
+  '/img/lagumamma_devi_official.png',
+  '/img/icon-192.png',
+  '/img/icon-512.png'
 ];
 
 self.addEventListener('install', (e) => {

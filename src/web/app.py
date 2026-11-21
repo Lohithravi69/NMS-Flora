@@ -304,6 +304,61 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'utc_offset_seconds': int(current.utcoffset().total_seconds()),
             })
 
+        elif path == '/api/system/network':
+            ips = []
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    s.connect(('8.8.8.8', 80))
+                    primary = s.getsockname()[0]
+                    if primary and primary != '127.0.0.1':
+                        ips.append(primary)
+                except Exception:
+                    pass
+                finally:
+                    s.close()
+                hostname = socket.gethostname()
+                for ip in socket.gethostbyname_ex(hostname)[2]:
+                    if ip not in ips and not ip.startswith('127.'):
+                        ips.append(ip)
+            except Exception:
+                pass
+            port = int(os.environ.get('PORT', 8080))
+            self._send_json({
+                'lan_ips': ips,
+                'port': port,
+                'urls': [f'http://{ip}:{port}' for ip in ips],
+                'local_url': f'http://localhost:{port}',
+                'hostname': socket.gethostname(),
+            })
+
+        elif path == '/api/system/qrcode':
+            text = query.get('text', [''])[0].strip()
+            if not text:
+                port = int(os.environ.get('PORT', 8080))
+                try:
+                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    s.connect(('8.8.8.8', 80))
+                    lan = s.getsockname()[0]
+                    s.close()
+                except Exception:
+                    lan = 'localhost'
+                text = f"http://{lan}:{port}"
+            from core.qr_svg import generate_qr_svg
+            try:
+                svg_content = generate_qr_svg(text)
+            except Exception as e:
+                svg_content = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 60"><text x="10" y="35" fill="red">QR Error: {e}</text></svg>'
+            encoded = svg_content.encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/svg+xml; charset=utf-8')
+            self.send_header('Content-Length', str(len(encoded)))
+            self.send_header('Cache-Control', 'public, max-age=3600')
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+            self.wfile.write(encoded)
+            return
+
         elif path == '/api/mirror/status':
             mirror = getattr(self.db, 'mirror', None)
             if mirror is None:

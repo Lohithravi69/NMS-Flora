@@ -715,6 +715,9 @@
         <div style="font-weight: 600;">Arulimigu Kalikamba Kamateshwarar Flower Market, Hosur</div>
         <div style="font-size: 0.74rem; color: #94a3b8;">Suppliers &amp; Commission Agent | Cell: +91 99442 71913, +91 70101 02623</div>
         <div style="display: flex; gap: 0.5rem; justify-content: flex-end; align-items: center; margin-top: 4px; font-size: 0.72rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-sm" style="background: #0284c7; color: white; border: none; font-weight: 700; padding: 2px 9px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" onclick="openConnectDeviceModal()">
+            📱 All Devices (Win / Tab / Mobile)
+          </button>
           <button id="pwa-install-btn" class="btn btn-sm" style="display: none; background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer;" onclick="promptPWAInstall()">
             📲 Install App
           </button>
@@ -1544,6 +1547,108 @@
             <tr><td colspan="7" style="text-align: center; color: var(--muted);">Loading dealers...</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ALL DEVICES DEPLOYMENT & CONNECT MODAL (Windows, Linux, Android, Tablets) -->
+  <div class="modal" id="modal-connect-devices">
+    <div class="modal-content" style="max-width: 760px; max-height: 90vh; overflow-y: auto;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="margin: 0; color: #14532d; font-size: 1.25rem; display: flex; align-items: center; gap: 8px;">
+          <span>📱</span> Multi-Device App Deployment
+        </h3>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeConnectDeviceModal()" style="font-size: 1.2rem; line-height: 1; padding: 2px 8px;">&times;</button>
+      </div>
+
+      <p style="font-size: 0.88rem; color: #475569; margin-top: 0; margin-bottom: 1.25rem;">
+        NMS Flora is engineered to run seamlessly across all your devices simultaneously: <strong>Windows PC</strong>, <strong>Linux</strong>, <strong>Android Phones</strong>, and <strong>Tablets / iPads</strong> on the same Wi-Fi network without cables or app-store fees.
+      </p>
+
+      <!-- Section 1: Android & Tablet Wi-Fi Access with Live QR Code -->
+      <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.25rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 0.75rem;">
+          <h4 style="margin: 0; color: #166534; font-size: 1.05rem; display: flex; align-items: center; gap: 6px;">
+            <span>📲</span> Android Phones &amp; Tablets (iPad / Samsung Galaxy Tab)
+          </h4>
+          <span class="badge" style="background: #22c55e; color: white; font-weight: 700;">Zero Install Fee</span>
+        </div>
+
+        <div style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem;">
+          <div style="text-align: center; background: white; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
+            <img id="device-modal-qr" src="/api/system/qrcode" alt="Scan to connect phone or tablet" style="width: 170px; height: 170px; display: block; margin: 0 auto;" />
+            <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; margin-top: 4px;">📷 Point Camera to Scan</div>
+          </div>
+          <div style="flex: 1; min-width: 250px;">
+            <div style="font-size: 0.82rem; color: #1e293b; font-weight: 700; margin-bottom: 4px;">Local Wi-Fi Network URL:</div>
+            <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 8px;">
+              <input type="text" id="device-modal-url" readonly style="font-family: var(--font-mono); font-size: 0.95rem; font-weight: 700; background: white; border: 1.5px solid #16a34a; padding: 6px 10px; border-radius: 4px; flex: 1; color: #15803d;" value="http://localhost:8080">
+              <button type="button" class="btn btn-sm btn-primary" onclick="copyDeviceModalUrl()" style="font-weight: 700; white-space: nowrap;">📋 Copy</button>
+            </div>
+            <div style="font-size: 0.8rem; color: #166534; line-height: 1.5;">
+              Connect your phone or tablet to the same shop Wi-Fi / Hotspot, then scan the QR code or type the URL above in Chrome or Safari.
+            </div>
+            <div id="pwa-modal-install-wrap" style="margin-top: 10px; display: none;">
+              <button type="button" class="btn btn-primary" style="font-weight: 800; padding: 6px 14px; font-size: 0.85rem;" onclick="promptPWAInstall()">
+                📲 Install NMS Flora as App on this Screen
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: 6px; padding: 10px 14px; font-size: 0.82rem; color: #334155; border: 1px solid #dcfce7;">
+          <div style="font-weight: 700; color: #14532d; margin-bottom: 4px;">🚀 How to install as a Home Screen App:</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <strong>Android (Chrome / Edge):</strong>
+              <ol style="margin: 3px 0 0; padding-left: 18px; line-height: 1.4;">
+                <li>Open URL in Chrome</li>
+                <li>Tap 3 dots (<strong>⋮</strong>) on top-right</li>
+                <li>Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong></li>
+                <li>Opens like a real app with Lagumamma Devi icon!</li>
+              </ol>
+            </div>
+            <div>
+              <strong>iPad / iPhone (Safari):</strong>
+              <ol style="margin: 3px 0 0; padding-left: 18px; line-height: 1.4;">
+                <li>Open URL in Safari</li>
+                <li>Tap Share icon (<strong>⎋</strong>)</li>
+                <li>Scroll down &amp; tap <strong>"Add to Home Screen ⊞"</strong></li>
+                <li>Runs in full-screen tablet mode without address bars!</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 2: Windows PC Setup -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+          <h4 style="margin: 0; color: #0f172a; font-size: 0.98rem; display: flex; align-items: center; gap: 6px;">
+            <span>💻</span> Windows PC (1-Click Run)
+          </h4>
+          <span class="badge" style="background: #0284c7; color: white;">Windows 10 / 11</span>
+        </div>
+        <p style="font-size: 0.82rem; color: #475569; margin: 0 0 6px;">
+          To run on Windows, simply double-click <strong><code>Run_NMS_Flora.bat</code></strong> in the folder. It detects Python, starts the local billing server, and opens the app in your browser automatically.
+        </p>
+      </div>
+
+      <!-- Section 3: Linux Desktop & Self-Healing Service -->
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+          <h4 style="margin: 0; color: #0f172a; font-size: 0.98rem; display: flex; align-items: center; gap: 6px;">
+            <span>🐧</span> Linux Desktop &amp; Auto-Reboot Service
+          </h4>
+          <span class="badge" style="background: #047857; color: white;">Self-Healing Active</span>
+        </div>
+        <p style="font-size: 0.82rem; color: #475569; margin: 0 0 6px;">
+          Configured as a systemd service (<code>nms-flora.service</code>). Starts automatically on PC boot, runs in the background, and has a 1-click desktop icon (<code>NMS-Flora.desktop</code>).
+        </p>
+      </div>
+
+      <div style="text-align: right; margin-top: 1rem;">
+        <button type="button" class="btn btn-outline" onclick="closeConnectDeviceModal()" style="font-weight: 700; padding: 6px 16px;">Close</button>
       </div>
     </div>
   </div>
@@ -4238,7 +4343,42 @@
       const dObj = (dealerList || []).find(d => (d.dealer_name || '').toUpperCase() === dealerName.toUpperCase());
       let phone = dObj ? (dObj.phone || '') : '';
       let normPhone = formatWhatsAppPhone(phone);
-      if (!normPhone || normPhone.length < 10) {
+      if (normPhone && normPhone.length >= 10) {
+        // Locked by default, open changes on request
+        const choice = confirm(`📱 Send 15-Day Bill to registered WhatsApp number?\n\nDealer: ${dealerName}\nPhone: +91 ${formatDisplayPhone(normPhone)}\n\n• Click OK to proceed to WhatsApp.\n• Click Cancel if you want to CHANGE this phone number.`);
+        if (!choice) {
+          const entered = prompt(`✏️ Change WhatsApp Mobile Number for ${dealerName}:\n\nCurrent Number: +91 ${formatDisplayPhone(normPhone)}\n\nEnter new 10-digit mobile number:`, normPhone);
+          if (entered) {
+            const cleanNew = formatWhatsAppPhone(entered);
+            if (!cleanNew || cleanNew.length < 10) {
+              alert("Please enter a valid 10-digit mobile number.");
+              return;
+            }
+            if (confirm(`Confirm updating WhatsApp number for ${dealerName} to +91 ${formatDisplayPhone(cleanNew)}?`)) {
+              normPhone = cleanNew;
+              try {
+                const res = await fetch('/api/dealers/update', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ dealer_name: dealerName, phone: cleanNew, actor: 'OWNER' })
+                });
+                const data = await res.json();
+                if (data && data.dealer) {
+                  if (dObj) dObj.phone = data.dealer.phone;
+                  else dealerList.push(data.dealer);
+                  saveLocalMasterData();
+                }
+              } catch (e) {
+                console.error("Could not save dealer phone:", e);
+              }
+            } else {
+              return;
+            }
+          } else {
+            return;
+          }
+        }
+      } else {
         const entered = prompt(`📱 Enter WhatsApp mobile number for ${dealerName}:`, '');
         if (!entered) return;
         normPhone = formatWhatsAppPhone(entered);
@@ -4312,7 +4452,42 @@
       const dObj = (dealerList || []).find(d => (d.dealer_name || '').toUpperCase() === dealerName.toUpperCase());
       let phone = dObj ? (dObj.phone || '') : '';
       let normPhone = formatWhatsAppPhone(phone);
-      if (!normPhone || normPhone.length < 10) {
+      if (normPhone && normPhone.length >= 10) {
+        // Locked by default, open changes on request
+        const choice = confirm(`📱 Send 15-Day Bill to registered WhatsApp number?\n\nDealer: ${dealerName}\nPhone: +91 ${formatDisplayPhone(normPhone)}\n\n• Click OK to proceed to WhatsApp.\n• Click Cancel if you want to CHANGE this phone number.`);
+        if (!choice) {
+          const entered = prompt(`✏️ Change WhatsApp Mobile Number for ${dealerName}:\n\nCurrent Number: +91 ${formatDisplayPhone(normPhone)}\n\nEnter new 10-digit mobile number:`, normPhone);
+          if (entered) {
+            const cleanNew = formatWhatsAppPhone(entered);
+            if (!cleanNew || cleanNew.length < 10) {
+              alert("Please enter a valid 10-digit mobile number.");
+              return;
+            }
+            if (confirm(`Confirm updating WhatsApp number for ${dealerName} to +91 ${formatDisplayPhone(cleanNew)}?`)) {
+              normPhone = cleanNew;
+              try {
+                const res = await fetch('/api/dealers/update', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ dealer_name: dealerName, phone: cleanNew, actor: 'OWNER' })
+                });
+                const data = await res.json();
+                if (data && data.dealer) {
+                  if (dObj) dObj.phone = data.dealer.phone;
+                  else dealerList.push(data.dealer);
+                  saveLocalMasterData();
+                }
+              } catch (e) {
+                console.error("Could not save dealer phone:", e);
+              }
+            } else {
+              return;
+            }
+          } else {
+            return;
+          }
+        }
+      } else {
         const entered = prompt(`📱 Enter WhatsApp mobile number for ${dealerName}:`, '');
         if (!entered) return;
         normPhone = formatWhatsAppPhone(entered);
@@ -4441,6 +4616,22 @@
       }
     }
 
+    function toggleDealerPhoneEdit(dealerId, isEditing) {
+      const lockedDiv = document.getElementById(`phone-locked-${dealerId}`);
+      const editDiv = document.getElementById(`phone-edit-${dealerId}`);
+      if (isEditing) {
+        if (lockedDiv) lockedDiv.style.display = 'none';
+        if (editDiv) {
+          editDiv.style.display = 'flex';
+          const inp = document.getElementById(`dealer-phone-${dealerId}`);
+          if (inp) { inp.focus(); inp.select(); }
+        }
+      } else {
+        if (editDiv) editDiv.style.display = 'none';
+        if (lockedDiv) lockedDiv.style.display = 'flex';
+      }
+    }
+
     async function loadDealerPhones() {
       const tbody = document.getElementById('dispatch-dealer-rows');
       if (!tbody) return;
@@ -4452,36 +4643,93 @@
           tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);">No dealers yet.</td></tr>';
           return;
         }
-        tbody.innerHTML = dealers.map(d => `
-          <tr>
-            <td><strong>${esc(d.dealer_name)}</strong></td>
-            <td>${esc(d.location || '-')}</td>
-            <td>
-              <input type="tel" id="dealer-phone-${esc(d.dealer_id)}" value="${esc(d.phone || '')}"
-                     placeholder="10-digit mobile" style="background:white;min-width:180px;"
-                     onkeydown="if(event.key==='Enter'){event.preventDefault();saveDealerPhone('${esc(d.dealer_id)}', true);}">
-            </td>
-            <td style="white-space:nowrap;">
-              <button type="button" class="btn btn-sm btn-primary" style="font-weight:700;"
-                      onclick="saveDealerPhone('${esc(d.dealer_id)}', true)">🚀 Save &amp; Send</button>
-              <button type="button" class="btn btn-sm btn-outline" style="margin-left:4px;"
-                      onclick="saveDealerPhone('${esc(d.dealer_id)}', false)">💾 Save Only</button>
-            </td>
-          </tr>
-        `).join('');
+        tbody.innerHTML = dealers.map(d => {
+          const norm = formatWhatsAppPhone(d.phone || '');
+          const hasPhone = norm && norm.length >= 10;
+          return `
+            <tr>
+              <td><strong>${esc(d.dealer_name)}</strong></td>
+              <td>${esc(d.location || '-')}</td>
+              <td>
+                ${hasPhone ? `
+                  <div id="phone-locked-${esc(d.dealer_id)}" style="display:flex;align-items:center;gap:6px;">
+                    <span class="badge" style="background:#e0f2fe;color:#0369a1;font-family:var(--font-mono);font-size:0.88rem;padding:3px 8px;border:1px solid #bae6fd;border-radius:4px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">
+                      <span>🔒</span> +91 ${esc(formatDisplayPhone(norm))}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline" style="font-size:0.72rem;padding:2px 7px;font-weight:600;"
+                            onclick="toggleDealerPhoneEdit('${esc(d.dealer_id)}', true)">✏️ Change</button>
+                  </div>
+                  <div id="phone-edit-${esc(d.dealer_id)}" style="display:none;align-items:center;gap:5px;">
+                    <input type="tel" id="dealer-phone-${esc(d.dealer_id)}" value="${esc(d.phone || '')}"
+                           placeholder="10-digit mobile" style="background:white;width:145px;padding:3px 6px;font-family:var(--font-mono);font-weight:700;font-size:0.85rem;"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault();saveDealerPhone('${esc(d.dealer_id)}', '${esc(d.dealer_name)}', '${esc(d.phone || '')}', true);}">
+                    <button type="button" class="btn btn-sm btn-primary" style="font-size:0.72rem;padding:3px 7px;font-weight:700;"
+                            onclick="saveDealerPhone('${esc(d.dealer_id)}', '${esc(d.dealer_name)}', '${esc(d.phone || '')}', true)">💾 Update &amp; Send</button>
+                    <button type="button" class="btn btn-sm btn-outline" style="font-size:0.72rem;padding:3px 7px;"
+                            onclick="toggleDealerPhoneEdit('${esc(d.dealer_id)}', false)">❌ Cancel</button>
+                  </div>
+                ` : `
+                  <div id="phone-edit-${esc(d.dealer_id)}" style="display:flex;align-items:center;gap:5px;">
+                    <input type="tel" id="dealer-phone-${esc(d.dealer_id)}" value=""
+                           placeholder="10-digit mobile" style="background:#fffbeb;border:1.5px solid #f59e0b;border-radius:4px;width:150px;padding:3px 6px;font-family:var(--font-mono);font-weight:700;font-size:0.85rem;"
+                           onkeydown="if(event.key==='Enter'){event.preventDefault();saveDealerPhone('${esc(d.dealer_id)}', '${esc(d.dealer_name)}', '', true);}">
+                    <button type="button" class="btn btn-sm btn-primary" style="font-size:0.72rem;padding:3px 8px;font-weight:700;"
+                            onclick="saveDealerPhone('${esc(d.dealer_id)}', '${esc(d.dealer_name)}', '', true)">🚀 Save &amp; Send</button>
+                  </div>
+                `}
+              </td>
+              <td style="white-space:nowrap;">
+                ${hasPhone ? `
+                  <button type="button" class="btn btn-sm btn-primary" style="font-weight:700;"
+                          onclick="dispatchExistingDealer('${esc(d.dealer_id)}', '${esc(d.dealer_name)}')">🚀 Send Bill</button>
+                  <button type="button" class="btn btn-sm btn-outline" style="margin-left:4px;"
+                          onclick="shareDealerBillWhatsApp('${esc(d.dealer_name)}')">📱 WhatsApp</button>
+                ` : `
+                  <span style="color:var(--muted);font-size:0.76rem;">Enter mobile to send</span>
+                `}
+              </td>
+            </tr>
+          `;
+        }).join('');
       } catch (err) {
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#b91c1c;">${esc(err.message || err)}</td></tr>`;
       }
     }
 
-    async function saveDealerPhone(dealerId, andSend) {
+    async function dispatchExistingDealer(dealerId, dealerName) {
+      const cycleKey = dispatchCycleKey();
+      try {
+        const res = await fetch('/api/cycle/dispatch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cycle_key: cycleKey, send: true, triggered_by: 'OWNER' })
+        });
+        const data = await res.json();
+        if (data && data.results && data.results.some(r => r.status === 'PENDING_CONFIG')) {
+          shareDealerBillWhatsApp(dealerName);
+        } else {
+          alert(`Dispatched bill for ${dealerName}.`);
+        }
+        await loadDispatchList();
+      } catch (e) {
+        shareDealerBillWhatsApp(dealerName);
+      }
+    }
+
+    async function saveDealerPhone(dealerId, dealerName, oldPhone, andSend) {
       const input = document.getElementById(`dealer-phone-${dealerId}`);
       if (!input) return;
       const phoneVal = input.value.trim();
       const norm = formatWhatsAppPhone(phoneVal);
       if (phoneVal && (!norm || norm.length < 10)) {
         alert("Please enter a valid 10-digit mobile number.");
+        input.focus();
         return;
+      }
+      if (oldPhone && norm !== formatWhatsAppPhone(oldPhone)) {
+        if (!confirm(`⚠️ Confirm WhatsApp Number Update\n\nDealer: ${dealerName}\nRegistered Number: +91 ${formatDisplayPhone(oldPhone)}\nNew Number: +91 ${formatDisplayPhone(norm)}\n\nAre you sure you want to change this dealer's registered WhatsApp number?`)) {
+          return;
+        }
       }
       try {
         const res = await fetch('/api/dealers/update', {
@@ -4489,7 +4737,8 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             dealer_id: dealerId,
-            phone: phoneVal,
+            dealer_name: dealerName,
+            phone: norm,
             actor: 'OWNER',
             send: !!andSend,
             cycle_key: dispatchCycleKey()
@@ -4497,28 +4746,28 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Could not save number.');
-        input.value = data.dealer.phone || '';
 
-        const dObj = dealerList.find(d => d.dealer_id === dealerId);
-        if (dObj) dObj.phone = data.dealer.phone;
+        const dObj = dealerList.find(d => d.dealer_id === dealerId || (d.dealer_name || '').toUpperCase() === (dealerName || '').toUpperCase());
+        if (dObj) dObj.phone = norm;
         saveLocalMasterData();
         playSuccessChime();
 
         if (andSend) {
           const dRes = data.dispatch || {};
           if (dRes.sent > 0) {
-            alert(`✅ WhatsApp number saved and bill dispatched for ${data.dealer.dealer_name}!`);
+            alert(`✅ WhatsApp number updated and bill dispatched for ${dealerName}!`);
           } else if (dRes.results && dRes.results.some(r => r.status === 'PENDING_CONFIG')) {
-            if (confirm(`✅ Mobile saved for ${data.dealer.dealer_name}!\n\nWhatsApp Cloud API is not configured on this host. Open WhatsApp directly to send bill details now?`)) {
-              shareDealerBillWhatsApp(data.dealer.dealer_name);
+            if (confirm(`✅ WhatsApp number saved for ${dealerName}!\n\nWhatsApp Cloud API is not configured on this host. Open WhatsApp directly to send bill details now?`)) {
+              shareDealerBillWhatsApp(dealerName);
             }
           } else {
-            alert(`✅ WhatsApp number saved for ${data.dealer.dealer_name}.`);
+            alert(`✅ WhatsApp number updated for ${dealerName}.`);
           }
           await loadDispatchList();
         } else {
-          alert(`✅ WhatsApp number saved for ${data.dealer.dealer_name}.`);
+          alert(`✅ WhatsApp number updated for ${dealerName}.`);
         }
+        await loadDealerPhones();
       } catch (err) {
         alert(`❌ ${err.message || err}`);
       }
@@ -4537,7 +4786,7 @@
           body: JSON.stringify({
             dealer_id: dealerId,
             dealer_name: dealerName,
-            phone: phone,
+            phone: cleanDigits,
             actor: 'OWNER',
             send: true,
             cycle_key: dispatchCycleKey()
@@ -4548,7 +4797,7 @@
         playSuccessChime();
 
         const dObj = dealerList.find(d => (dealerId && d.dealer_id === dealerId) || ((d.dealer_name || '').toUpperCase() === dealerName.toUpperCase()));
-        if (dObj) dObj.phone = phone;
+        if (dObj) dObj.phone = cleanDigits;
         saveLocalMasterData();
 
         const dRes = data.dispatch || {};
@@ -4566,6 +4815,20 @@
       } catch (err) {
         alert(`❌ ${err.message || err}`);
       }
+    }
+
+    async function promptChangeDispatchPhone(dispatchId, dealerId, dealerName, currentPhone) {
+      const entered = prompt(`✏️ Change WhatsApp Mobile Number for ${dealerName}:\n\nCurrent Number: +91 ${formatDisplayPhone(currentPhone)}\n\nEnter new 10-digit mobile number:`, currentPhone || '');
+      if (!entered) return;
+      const cleanDigits = formatWhatsAppPhone(entered);
+      if (!cleanDigits || cleanDigits.length < 10) {
+        alert("Please enter a valid 10-digit mobile number.");
+        return;
+      }
+      if (!confirm(`⚠️ Confirm WhatsApp Number Update\n\nDealer: ${dealerName}\nOld Number: +91 ${formatDisplayPhone(currentPhone)}\nNew Number: +91 ${formatDisplayPhone(cleanDigits)}\n\nUpdate and dispatch current bill to this new number?`)) {
+        return;
+      }
+      await quickSavePhoneAndSend(dispatchId, dealerId, dealerName, cleanDigits);
     }
 
     async function loadDispatchList() {
@@ -4592,9 +4855,10 @@
           const sent = r.sent_at ? String(r.sent_at).replace('T', ' ') : '-';
           const isSent = r.status === 'SENT';
           const isMissingPhone = r.status === 'MISSING_PHONE';
-          let recipientDisplay = esc(formatDisplayPhone(r.recipient || r.dealer_phone || ''));
+          const rawPhone = r.recipient || r.dealer_phone || '';
+          let recipientDisplay = '';
 
-          if (isMissingPhone) {
+          if (isMissingPhone || !rawPhone) {
             recipientDisplay = `
               <div style="display:inline-flex;gap:4px;align-items:center;">
                 <input type="tel" id="dispatch-inline-phone-${esc(r.dispatch_id)}"
@@ -4603,6 +4867,14 @@
                        onkeydown="if(event.key==='Enter'){event.preventDefault();quickSavePhoneAndSend('${esc(r.dispatch_id)}','${esc(r.dealer_id||'')}','${esc(r.dealer_name)}',this.value);}">
                 <button type="button" class="btn btn-sm btn-primary" style="padding:2px 7px;font-size:0.75rem;font-weight:700;"
                         onclick="quickSavePhoneAndSend('${esc(r.dispatch_id)}','${esc(r.dealer_id||'')}','${esc(r.dealer_name)}',document.getElementById('dispatch-inline-phone-${esc(r.dispatch_id)}').value)">🚀 Send</button>
+              </div>
+            `;
+          } else {
+            recipientDisplay = `
+              <div style="display:inline-flex;gap:5px;align-items:center;">
+                <span class="badge" style="background:#e0f2fe;color:#0369a1;font-family:var(--font-mono);font-size:0.85rem;padding:2px 7px;border-radius:4px;font-weight:700;">🔒 +91 ${esc(formatDisplayPhone(rawPhone))}</span>
+                <button type="button" class="btn btn-sm btn-outline" style="font-size:0.68rem;padding:1px 5px;font-weight:600;"
+                        onclick="promptChangeDispatchPhone('${esc(r.dispatch_id)}','${esc(r.dealer_id||'')}','${esc(r.dealer_name)}','${esc(rawPhone)}')">✏️ Change</button>
               </div>
             `;
           }
@@ -4851,7 +5123,13 @@
                 <td><code>#${esc(r.bill_no)}</code></td>
                 <td>${esc(billQty)}</td>
                 <td style="font-weight:700;color:#0f172a;">${esc(billTotal)}</td>
-                <td><strong class="mono">${esc(displayPhone)}</strong></td>
+                <td>
+                  <div style="display:inline-flex;gap:5px;align-items:center;">
+                    <span class="badge" style="background:#e0f2fe;color:#0369a1;font-family:var(--font-mono);font-size:0.85rem;padding:2px 7px;border-radius:4px;font-weight:700;">🔒 +91 ${esc(displayPhone)}</span>
+                    <button type="button" class="btn btn-sm btn-outline" style="font-size:0.68rem;padding:1px 5px;font-weight:600;"
+                            onclick="promptChangeWorkflowPhone('${esc(r.dispatch_id)}','${esc(r.dealer_id||'')}','${esc(r.dealer_name)}','${esc(phone)}')">✏️ Change</button>
+                  </div>
+                </td>
                 <td>${dispatchStatusBadge(r.status)}</td>
                 <td style="white-space:nowrap;">
                   ${isSent ? '<span style="color:#047857;font-weight:700;font-size:0.85rem;">✅ Sent</span>' : ''}
@@ -4868,6 +5146,43 @@
         if (readyTbody) {
           readyTbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#b91c1c;">${esc(err.message || err)}</td></tr>`;
         }
+      }
+    }
+
+    async function promptChangeWorkflowPhone(dispatchId, dealerId, dealerName, currentPhone) {
+      const entered = prompt(`✏️ Change WhatsApp Mobile Number for ${dealerName}:\n\nCurrent Number: +91 ${formatDisplayPhone(currentPhone)}\n\nEnter new 10-digit mobile number:`, currentPhone || '');
+      if (!entered) return;
+      const cleanDigits = formatWhatsAppPhone(entered);
+      if (!cleanDigits || cleanDigits.length < 10) {
+        alert("Please enter a valid 10-digit mobile number.");
+        return;
+      }
+      if (!confirm(`⚠️ Confirm WhatsApp Number Update\n\nDealer: ${dealerName}\nOld Number: +91 ${formatDisplayPhone(currentPhone)}\nNew Number: +91 ${formatDisplayPhone(cleanDigits)}\n\nSave this new number for all future dispatches?`)) {
+        return;
+      }
+      try {
+        const res = await fetch('/api/dealers/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            dealer_id: dealerId,
+            dealer_name: dealerName,
+            phone: cleanDigits,
+            actor: 'OWNER',
+            send: false,
+            cycle_key: _activeWorkflowCycleKey
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to update phone.');
+        playSuccessChime();
+        const dObj = dealerList.find(d => (dealerId && d.dealer_id === dealerId) || ((d.dealer_name || '').toUpperCase() === dealerName.toUpperCase()));
+        if (dObj) dObj.phone = cleanDigits;
+        saveLocalMasterData();
+        await refreshSendAllBillsWorkflow();
+        await loadDealerPhones();
+      } catch (err) {
+        alert(`❌ ${err.message || err}`);
       }
     }
 
@@ -4919,9 +5234,12 @@
           card.innerHTML = `
             <div style="color:#047857;font-weight:800;display:flex;align-items:center;gap:0.5rem;font-size:0.95rem;">
               <span>✅</span>
-              <span><strong>${esc(dealerName)}</strong>: Registered (${esc(formatDisplayPhone(norm))}) &amp; Dispatched!</span>
+              <span><strong>${esc(dealerName)}</strong>: Registered (🔒 +91 ${esc(formatDisplayPhone(norm))}) &amp; Dispatched!</span>
             </div>
-            <button type="button" class="btn btn-sm btn-outline" onclick="shareDealerBillWhatsApp('${esc(dealerName)}')">📱 Open WhatsApp</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn btn-sm btn-outline" style="font-size:0.75rem;padding:2px 7px;" onclick="promptChangeWorkflowPhone('${esc(dispatchId)}','${esc(dealerId||'')}','${esc(dealerName)}','${esc(norm)}')">✏️ Change</button>
+              <button type="button" class="btn btn-sm btn-outline" style="font-size:0.75rem;padding:2px 7px;" onclick="shareDealerBillWhatsApp('${esc(dealerName)}')">📱 Open WhatsApp</button>
+            </div>
           `;
         }
 
@@ -5041,6 +5359,53 @@
           deferredPwaPrompt = null;
         });
       }
+    }
+
+    // ==========================================
+    // 12. MULTI-DEVICE & DEPLOYMENT CONNECTIVITY
+    // ==========================================
+    async function openConnectDeviceModal() {
+      const modal = document.getElementById('modal-connect-devices');
+      if (!modal) return;
+      modal.classList.add('active');
+
+      const urlInput = document.getElementById('device-modal-url');
+      const qrImg = document.getElementById('device-modal-qr');
+      const pwaWrap = document.getElementById('pwa-modal-install-wrap');
+
+      if (deferredPwaPrompt && pwaWrap) {
+        pwaWrap.style.display = 'block';
+      }
+
+      try {
+        const res = await fetch('/api/system/network');
+        const net = await res.json();
+        let targetUrl = window.location.origin;
+        if (net && net.urls && net.urls.length > 0) {
+          targetUrl = net.urls[0];
+        }
+        if (urlInput) urlInput.value = targetUrl;
+        if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(targetUrl)}&t=${Date.now()}`;
+      } catch (e) {
+        if (urlInput) urlInput.value = window.location.origin;
+        if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(window.location.origin)}`;
+      }
+    }
+
+    function closeConnectDeviceModal() {
+      const modal = document.getElementById('modal-connect-devices');
+      if (modal) modal.classList.remove('active');
+    }
+
+    function copyDeviceModalUrl() {
+      const urlInput = document.getElementById('device-modal-url');
+      if (!urlInput) return;
+      urlInput.select();
+      navigator.clipboard.writeText(urlInput.value).then(() => {
+        alert("✅ Link copied to clipboard:\n" + urlInput.value + "\n\nPaste into phone or tablet browser!");
+      }).catch(() => {
+        alert("Link: " + urlInput.value);
+      });
     }
 
     if ('serviceWorker' in navigator) {

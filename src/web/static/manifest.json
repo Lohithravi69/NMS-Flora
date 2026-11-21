@@ -7,19 +7,25 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#0284c7",
+  "theme_color": "#14532d",
   "icons": [
     {
-      "src": "/img/lagumamma_devi_black.png",
-      "sizes": "65x101",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/img/lagumamma_devi_black_hires.png",
-      "sizes": "130x202",
+      "src": "/img/icon-192.png",
+      "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/img/lagumamma_devi_official.png",
+      "sizes": "260x410",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

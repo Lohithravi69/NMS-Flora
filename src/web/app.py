@@ -41,6 +41,7 @@ from core.cycle_dispatch import (
     parse_cycle_key,
     start_dispatch_scheduler,
 )
+from core.whatsapp import normalize_phone
 
 PORT = int(os.environ.get('PORT', '8080'))
 DB_FILE = os.environ.get(
@@ -822,14 +823,79 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
 
         elif path == '/api/dealers/update':
             dealer_id = (data.get('dealer_id') or '').strip()
+            dealer_name = (data.get('dealer_name') or '').strip()
+            if not dealer_id and dealer_name:
+                with self.db.get_connection() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute(
+                        "SELECT dealer_id FROM dealers WHERE UPPER(dealer_name) = UPPER(?)",
+                        (dealer_name,),
+                    )
+                    row = cursor.fetchone()
+                    if row:
+                        dealer_id = row['dealer_id']
             if not dealer_id:
-                raise ValueError("dealer_id is required.")
+                raise ValueError("dealer_id or valid dealer_name is required.")
+            phone_val = (data.get('phone') or '').strip()
             result = self.db.update_dealer_phone(
                 dealer_id,
-                data.get('phone') or '',
+                phone_val,
                 actor=data.get('actor') or 'OWNER',
             )
-            self._send_json({'success': True, 'dealer': result})
+            # Synchronize updated phone to cycle_dispatches table
+            if self.dispatch:
+                norm = normalize_phone(phone_val)
+                def update_cd(conn):
+                    c = conn.cursor()
+                    c.execute(
+                        "UPDATE cycle_dispatches SET dealer_phone = ?, recipient = ? WHERE dealer_id = ?",
+                        (phone_val, norm, dealer_id),
+                    )
+                self.db.run_write(update_cd)
+
+            dispatch_result = None
+            if bool(data.get('send', False)) and self.dispatch:
+                cycle_key = (data.get('cycle_key') or '').strip() or None
+                if cycle_key:
+                    try:
+                        self.dispatch.freeze_cycle(
+                            cycle_key,
+                            triggered_by=data.get('actor') or 'OWNER',
+                            dispatch=False,
+                        )
+                    except Exception:
+                        pass
+                dispatches = self.dispatch.list_dispatches(cycle_key)
+                for d in dispatches.get('dispatches', []):
+                    if d.get('dealer_id') == dealer_id and d.get('status') != 'SENT':
+                        dispatch_result = self.dispatch.retry_dispatch(d['dispatch_id'])
+                        break
+            self._send_json({
+                'success': True,
+                'dealer': result,
+                'dispatch': dispatch_result,
+            })
+
+        elif path == '/api/cycle/send-all':
+            cycle_key = (data.get('cycle_key') or '').strip() or None
+            if cycle_key:
+                parse_cycle_key(cycle_key)
+            freeze_res = self.dispatch.freeze_cycle(
+                cycle_key,
+                triggered_by=data.get('triggered_by') or 'OWNER',
+                dispatch=False,
+            )
+            dispatch_res = self.dispatch.dispatch_pending(
+                cycle_key, force=bool(data.get('force', False))
+            )
+            dispatches = self.dispatch.list_dispatches(cycle_key)
+            self._send_json({
+                'success': True,
+                'cycle_key': cycle_key,
+                'freeze': freeze_res,
+                'dispatch': dispatch_res,
+                'dispatches': dispatches.get('dispatches', []),
+            })
 
         elif path == '/api/data/purge-old':
             # Permanently disabled. Returning 410 makes the removal explicit.

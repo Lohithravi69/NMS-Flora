@@ -816,7 +816,7 @@ class CycleDispatchManager:
         query = (
             "SELECT dispatch_id, cycle_key, period_start, period_end, dealer_id, "
             "dealer_name, dealer_phone, recipient, bill_no, frozen_at, frozen_by, "
-            "payload_sha256, pdf_path, pdf_sha256, pdf_bytes, channel, provider, "
+            "payload_json, payload_sha256, pdf_path, pdf_sha256, pdf_bytes, channel, provider, "
             "status, attempts, last_attempt_at, sent_at, provider_message_id, "
             "last_error, created_at "
             "FROM cycle_dispatches"
@@ -830,7 +830,15 @@ class CycleDispatchManager:
         with self.db.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(query, params)
-            rows = [dict(r) for r in cursor.fetchall()]
+            rows = []
+            for r in cursor.fetchall():
+                d = dict(r)
+                if d.get('payload_json'):
+                    try:
+                        d['payload'] = json.loads(d['payload_json'])
+                    except Exception:
+                        d['payload'] = None
+                rows.append(d)
         return {
             'cycle_key': cycle_key,
             'run': self._get_run(cycle_key) if cycle_key else self._latest_run(),

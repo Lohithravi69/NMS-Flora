@@ -16,8 +16,41 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 if os.path.join(project_root, 'src') not in sys.path:
     sys.path.insert(0, os.path.join(project_root, 'src'))
 
-from core.pdf_render import render_cycle_bill_pdf, browser_available
+from core.pdf_render import (
+    render_cycle_bill_pdf,
+    browser_available,
+    _bill_html,
+    _logo_data_uri,
+    _logo_png_bytes,
+    _png_decode_rgba,
+)
 from core.whatsapp import normalize_phone, WhatsAppCloudSender
+
+
+def _full_payload():
+    return {
+        'cycle_key': '2026-11-H1',
+        'cycle_display': '1st Half Cycle (01-11-2026 to 15-11-2026)',
+        'period_start': '2026-11-01',
+        'period_end': '2026-11-15',
+        'bill_no': '1710',
+        'dealer': {
+            'dealer_id': 'd1',
+            'dealer_name': 'Lalit Flower Co',
+            'phone': '9894233617',
+            'location': 'Hosur',
+        },
+        'items': [{
+            'date': '2026-11-02', 'code': 'W', 'flower': 'Button White',
+            'gross': 15.0, 'less': 1.0, 'net': 14.0, 'rate': 120.0, 'amount': 1680.0,
+        }],
+        'totals': {'gross': 15.0, 'less': 1.0, 'net': 14.0, 'amount': 1680.0},
+        'frozen_at': '2026-11-11T20:00:00+05:30',
+        'frozen_by': 'test',
+        'timezone': 'Asia/Kolkata',
+        'issuer': 'NMS FLORA, Hosur',
+        'payload_sha256': 'a' * 64,
+    }
 
 
 class TestDispatchPDFAndWhatsApp(unittest.TestCase):
@@ -45,6 +78,46 @@ class TestDispatchPDFAndWhatsApp(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b'%PDF-'), "Generated output must start with standard PDF header")
         self.assertGreater(len(pdf_bytes), 1000, "PDF file must contain structured content")
         self.assertIn(engine, ['builtin', 'chromium'])
+
+    def test_deity_logo_is_valid_transparent_png(self):
+        """The printable-bill logo is a real RGBA PNG and decodes with stdlib only."""
+        data = _logo_png_bytes()
+        self.assertTrue(data.startswith(b'\x89PNG\r\n\x1a\n'))
+        decoded = _png_decode_rgba(data)
+        self.assertIsNotNone(decoded)
+        width, height, rgb, alpha = decoded
+        self.assertGreater(width, 100)
+        self.assertGreater(height, width, "The shrine logo is taller than it is wide")
+        self.assertEqual(len(rgb), width * height * 3)
+        self.assertEqual(len(alpha), width * height)
+        # The asset is black ink on a transparent background: must have both
+        # fully opaque ink and fully transparent paper.
+        self.assertIn(255, alpha)
+        self.assertIn(0, alpha)
+        self.assertTrue(_logo_data_uri().startswith('data:image/png;base64,'))
+
+    def test_cycle_bill_html_contains_deity_logo(self):
+        """The browser-rendered bill letterhead embeds the deity logo."""
+        doc = _bill_html(_full_payload())
+        self.assertIn('class="logo"', doc)
+        self.assertIn('data:image/png;base64,', doc)
+        self.assertIn('Shree Lagumamma Devi Prasanna', doc)
+
+    def test_builtin_pdf_embeds_deity_logo(self):
+        """The pure-Python fallback PDF carries the logo as an image XObject."""
+        env = dict(os.environ)
+        env['NMS_FLORA_PDF_ENGINE'] = 'builtin'
+        old = os.environ.copy()
+        try:
+            os.environ.update(env)
+            pdf_bytes, engine = render_cycle_bill_pdf(_full_payload())
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        self.assertEqual(engine, 'builtin')
+        self.assertIn(b'/Subtype /Image', pdf_bytes)
+        self.assertIn(b'/SMask', pdf_bytes)
+        self.assertIn(b'/Im0 Do', pdf_bytes)
 
     def test_phone_number_normalization(self):
         """Verifies normalization of various Indian mobile number representations."""
@@ -95,3 +168,4 @@ class TestDispatchPDFAndWhatsApp(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -15,17 +15,26 @@ from live database rows, so a later ledger edit cannot change an already
 issued bill.
 """
 
+import base64
 import html
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 A4_WIDTH = 595.28
 A4_HEIGHT = 841.89
 MARGIN = 36.0
+
+_LOGO_PATH = (
+    Path(__file__).resolve().parent.parent
+    / 'web' / 'static' / 'img' / 'lagumamma_devi_official.png'
+)
+_logo_cache: Optional[bytes] = None
 
 _BROWSER_ENV = 'NMS_FLORA_PDF_BROWSER'
 _ENGINE_ENV = 'NMS_FLORA_PDF_ENGINE'
@@ -84,6 +93,151 @@ def browser_available() -> bool:
     return _find_browser() is not None
 
 
+# --------------------------------------------------------------------------- logo
+def _logo_png_bytes() -> bytes:
+    """Returns the deity logo PNG, or b'' when the asset is unavailable."""
+    global _logo_cache
+    if _logo_cache is None:
+        try:
+            _logo_cache = _LOGO_PATH.read_bytes()
+        except OSError:
+            _logo_cache = b''
+    return _logo_cache
+
+
+def _logo_data_uri() -> str:
+    data = _logo_png_bytes()
+    if not data:
+        return ''
+    return 'data:image/png;base64,' + base64.b64encode(data).decode('ascii')
+
+
+def _png_decode_rgba(data: bytes) -> Optional[Tuple[int, int, bytes, bytes]]:
+    """Minimal PNG decoder for the logo: 8-bit RGB/RGBA, non-interlaced.
+
+    Returns (width, height, rgb_bytes, alpha_bytes) or None. Only the stdlib is
+    used so the built-in PDF writer keeps working on a machine with no Pillow.
+    """
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return None
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    raw = bytearray()
+    try:
+        while pos + 8 <= len(data):
+            length = struct.unpack('>I', data[pos:pos + 4])[0]
+            chunk_type = data[pos + 4:pos + 8]
+            chunk = data[pos + 8:pos + 8 + length]
+            pos += 12 + length
+            if chunk_type == b'IHDR':
+                width, height, bit_depth, color_type, _, _, interlace = struct.unpack(
+                    '>IIBBBBB', chunk
+                )
+            elif chunk_type == b'IDAT':
+                raw.extend(chunk)
+            elif chunk_type == b'IEND':
+                break
+    except struct.error:
+        return None
+    if bit_depth != 8 or interlace != 0:
+        return None
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color_type)
+    if not channels or width <= 0 or height <= 0:
+        return None
+    try:
+        pixels = zlib.decompress(bytes(raw))
+    except zlib.error:
+        return None
+    stride = width * channels
+    if len(pixels) < height * (stride + 1):
+        return None
+
+    def paeth(a: int, b: int, c: int) -> int:
+        p = a + b - c
+        pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+        if pa <= pb and pa <= pc:
+            return a
+        return b if pb <= pc else c
+
+    out = bytearray(height * stride)
+    prev = bytearray(stride)
+    src = 0
+    dst = 0
+    for _ in range(height):
+        filt = pixels[src]
+        src += 1
+        row = bytearray(pixels[src:src + stride])
+        src += stride
+        if filt == 1:
+            for i in range(channels, stride):
+                row[i] = (row[i] + row[i - channels]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(stride):
+                left = row[i - channels] if i >= channels else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(stride):
+                left = row[i - channels] if i >= channels else 0
+                up = prev[i]
+                up_left = prev[i - channels] if i >= channels else 0
+                row[i] = (row[i] + paeth(left, up, up_left)) & 0xFF
+        elif filt != 0:
+            return None
+        out[dst:dst + stride] = row
+        dst += stride
+        prev = row
+
+    rgb = bytearray(width * height * 3)
+    alpha = bytearray(width * height)
+    for i in range(width * height):
+        base = i * channels
+        if color_type == 0:
+            gray = out[base]
+            rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = gray
+            alpha[i] = 255
+        elif color_type == 4:
+            gray = out[base]
+            rgb[i * 3] = rgb[i * 3 + 1] = rgb[i * 3 + 2] = gray
+            alpha[i] = out[base + 1]
+        elif color_type == 2:
+            rgb[i * 3:i * 3 + 3] = out[base:base + 3]
+            alpha[i] = 255
+        else:
+            rgb[i * 3:i * 3 + 3] = out[base:base + 3]
+            alpha[i] = out[base + 3]
+    return width, height, bytes(rgb), bytes(alpha)
+
+
+def _pdf_image_objects(
+    writer: '_PdfWriter', data: bytes,
+) -> Optional[Tuple[int, int, int]]:
+    """Adds a PNG image XObject (RGB + alpha SMask). Returns (ref, width, height)."""
+    decoded = _png_decode_rgba(data)
+    if not decoded:
+        return None
+    width, height, rgb, alpha = decoded
+    rgb_z = zlib.compress(rgb, 9)
+    alpha_z = zlib.compress(alpha, 9)
+    smask = writer.add(
+        (
+            f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+            f"/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode "
+            f"/Length {len(alpha_z)} >>\nstream\n"
+        ).encode('ascii') + alpha_z + b"\nendstream"
+    )
+    image = writer.add(
+        (
+            f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+            f"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode "
+            f"/SMask {smask} 0 R /Length {len(rgb_z)} >>\nstream\n"
+        ).encode('ascii') + rgb_z + b"\nendstream"
+    )
+    return image, width, height
+
+
 # --------------------------------------------------------------------------- HTML
 def _esc(value: Any) -> str:
     return html.escape('' if value is None else str(value), quote=True)
@@ -127,6 +281,11 @@ def _bill_html(payload: Dict[str, Any]) -> str:
         rows.append("<tr><td colspan='9' class='empty'>No billable lines in this cycle.</td></tr>")
 
     hash_short = str(payload.get('payload_sha256') or '')[:16]
+    logo_uri = _logo_data_uri()
+    logo_html = (
+        f'<img class="logo" src="{logo_uri}" alt="Shree Lagumamma Devi Prasanna">'
+        if logo_uri else ''
+    )
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>NMS Flora Bill {_esc(payload.get('bill_no'))}</title>
@@ -135,8 +294,10 @@ def _bill_html(payload: Dict[str, Any]) -> str:
   * {{ box-sizing: border-box; }}
   body {{ font-family: "Helvetica Neue", Arial, sans-serif; color: #0f172a;
          font-size: 10.5px; margin: 0; }}
-  .head {{ display: flex; justify-content: space-between; align-items: flex-start;
+  .head {{ display: flex; justify-content: space-between; align-items: center;
            border-bottom: 3px solid #14532d; padding-bottom: 8px; }}
+  .brand {{ display: flex; align-items: center; gap: 10px; }}
+  .brand .logo {{ height: 60px; width: auto; display: block; }}
   .brand h1 {{ margin: 0; font-size: 24px; letter-spacing: 2px; color: #14532d; }}
   .brand p {{ margin: 2px 0 0; font-size: 10px; color: #475569; }}
   .doc {{ text-align: right; }}
@@ -173,8 +334,11 @@ def _bill_html(payload: Dict[str, Any]) -> str:
 <body>
   <div class="head">
     <div class="brand">
-      <h1>NMS FLORA</h1>
-      <p>Wholesale Flower Mandi &middot; Hosur &middot; Tamil Nadu</p>
+      {logo_html}
+      <div>
+        <h1>NMS FLORA</h1>
+        <p>Wholesale Flower Mandi &middot; Hosur &middot; Tamil Nadu</p>
+      </div>
     </div>
     <div class="doc">
       <h2>DEALER BILL</h2>
@@ -401,13 +565,25 @@ def _row(y: float, idx: int, item: Dict[str, Any]) -> str:
     return out
 
 
-def _page_header(payload: Dict[str, Any], continued: bool) -> str:
+def _page_header(
+    payload: Dict[str, Any],
+    continued: bool,
+    logo_dims: Optional[Tuple[int, int]] = None,
+) -> str:
     dealer = payload.get('dealer') or {}
-    out = _text(36, 800, 'NMS FLORA', size=20, bold=True)
-    out += _text(36, 784, 'Wholesale Flower Mandi - Hosur', size=8.5)
-    out += _right(559, 800, 'DEALER BILL', size=14, bold=True)
-    out += _right(559, 784, str(payload.get('cycle_display') or ''), size=8.5)
-    out += _rule(36, 774, 559, gray=0.2, width=1.2)
+    brand_x = 36.0
+    out = ''
+    if logo_dims and logo_dims[1]:
+        img_w, img_h = logo_dims
+        draw_h = 40.0
+        draw_w = draw_h * img_w / float(img_h)
+        out += f"q {draw_w:.2f} 0 0 {draw_h:.2f} 36 776 cm /Im0 Do Q\n"
+        brand_x = 36.0 + draw_w + 8.0
+    out += _text(brand_x, 808, 'NMS FLORA', size=20, bold=True)
+    out += _text(brand_x, 792, 'Wholesale Flower Mandi - Hosur', size=8.5)
+    out += _right(559, 808, 'DEALER BILL', size=14, bold=True)
+    out += _right(559, 792, str(payload.get('cycle_display') or ''), size=8.5)
+    out += _rule(36, 772, 559, gray=0.2, width=1.2)
 
     if continued:
         out += _text(36, 758, f"Bill {payload.get('bill_no')} - continued", size=9, bold=True)
@@ -479,12 +655,20 @@ def _render_builtin(payload: Dict[str, Any]) -> bytes:
         b"/Encoding /WinAnsiEncoding >>"
     )
 
+    logo_ref = None
+    logo_dims: Optional[Tuple[int, int]] = None
+    logo_png = _logo_png_bytes()
+    if logo_png:
+        added = _pdf_image_objects(writer, logo_png)
+        if added:
+            logo_ref, logo_dims = added[0], (added[1], added[2])
+
     page_refs = []
     row_number = 1
     total_pages = len(pages)
     for page_index, page_items in enumerate(pages):
         continued = page_index > 0
-        content = _page_header(payload, continued=continued)
+        content = _page_header(payload, continued=continued, logo_dims=logo_dims)
         y = 652.0 if not continued else 728.0
         if not page_items and page_index == 0:
             content += _text(36, y - 16, 'No billable lines in this cycle.', size=9)
@@ -520,12 +704,15 @@ def _render_builtin(payload: Dict[str, Any]) -> bytes:
             + stream
             + b"\nendstream"
         )
+        xobjects = ''
+        if logo_ref:
+            xobjects = f"/XObject << /Im0 {logo_ref} 0 R >> "
         page_obj = writer.add(
             (
                 f"<< /Type /Page /Parent {pages_obj} 0 R "
                 f"/MediaBox [0 0 {A4_WIDTH:.2f} {A4_HEIGHT:.2f}] "
                 f"/Resources << /Font << /F1 {font_regular} 0 R "
-                f"/F2 {font_bold} 0 R >> >> "
+                f"/F2 {font_bold} 0 R >> {xobjects}>> "
                 f"/Contents {content_obj} 0 R >>"
             ).encode('ascii')
         )

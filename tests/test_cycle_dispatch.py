@@ -398,6 +398,66 @@ class TestCycleDispatch(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body['result']['sent'], 0)  # already sent, never duplicated
 
+    def test_api_enter_mobile_workflow_and_batch_send(self):
+        """Entering mobile number starts immediate dispatch; send-all batches ready dealers."""
+        dealer_c = self.db.create_dealer('Dealer Gamma', 'Hosur Market', '')
+        self.db.record_direct_transaction(
+            party_type='DEALER', party_id=dealer_c,
+            tx_date='2026-09-05', flower_id=self.flower,
+            quantity_input='40', rate=120, dealer_serial_no=3,
+        )
+
+        # Freeze cycle without sending
+        status, freeze_data, _ = self._call_handler(
+            'POST', '/api/cycle/dispatch',
+            {'cycle_key': '2026-09-H1', 'send': False},
+        )
+        self.assertEqual(status, 200)
+
+        # Query dispatches: Gamma should be MISSING_PHONE
+        status, listing, _ = self._call_handler(
+            'GET', '/api/cycle/dispatches?cycle_key=2026-09-H1'
+        )
+        self.assertEqual(status, 200)
+        gamma_row = next(r for r in listing['dispatches'] if r['dealer_id'] == dealer_c)
+        self.assertEqual(gamma_row['status'], STATUS_MISSING_PHONE)
+        # Verify payload and totals are included
+        self.assertIsNotNone(gamma_row.get('payload'))
+        self.assertEqual(gamma_row['payload']['totals']['gross'], 40.0)
+
+        # Entering mobile number with send: True triggers instant dispatch!
+        status, update_res, _ = self._call_handler(
+            'POST', '/api/dealers/update',
+            {
+                'dealer_id': dealer_c,
+                'phone': '9840123456',
+                'send': True,
+                'cycle_key': '2026-09-H1',
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(update_res['success'])
+        self.assertEqual(update_res['dealer']['phone'], '9840123456')
+        self.assertIsNotNone(update_res.get('dispatch'))
+        self.assertEqual(update_res['dispatch']['sent'], 1)
+
+        # Gamma is now SENT
+        status, listing2, _ = self._call_handler(
+            'GET', '/api/cycle/dispatches?cycle_key=2026-09-H1'
+        )
+        gamma_row2 = next(r for r in listing2['dispatches'] if r['dealer_id'] == dealer_c)
+        self.assertEqual(gamma_row2['status'], STATUS_SENT)
+        self.assertEqual(gamma_row2['recipient'], '919840123456')
+
+        # Batch send-all dispatches all remaining ready bills
+        status, send_all_res, _ = self._call_handler(
+            'POST', '/api/cycle/send-all',
+            {'cycle_key': '2026-09-H1'},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(send_all_res['success'])
+        self.assertIn('dispatches', send_all_res)
+
     # ---------------------------------------------------------------- scheduler
     def test_auto_dispatch_freezes_latest_completed_cycle_only(self):
         now = datetime(2026, 9, 16, 0, 10, tzinfo=get_timezone())

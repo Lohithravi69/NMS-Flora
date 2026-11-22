@@ -19,9 +19,14 @@ from pathlib import Path
 # Setup paths
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / 'src'))
+sys.path.insert(0, str(ROOT_DIR))
 
-from storage.database import DatabaseManager
-from core.clock import today_str
+try:
+    from storage.database import DatabaseManager
+    from core.clock import today_str
+except ImportError:
+    from src.storage.database import DatabaseManager
+    from src.core.clock import today_str
 
 
 class TestMultiDeviceConcurrency(unittest.TestCase):

@@ -7,8 +7,12 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / 'src'))
+sys.path.insert(0, str(ROOT_DIR))
 
-from storage.database import DatabaseManager
+try:
+    from storage.database import DatabaseManager
+except ImportError:
+    from src.storage.database import DatabaseManager
 
 class TestMultiDeviceSyncState(unittest.TestCase):
     def setUp(self):

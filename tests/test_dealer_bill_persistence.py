@@ -18,10 +18,16 @@ from pathlib import Path
 # Setup paths
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / 'src'))
+sys.path.insert(0, str(ROOT_DIR))
 
-from storage.database import DatabaseManager
-from storage.local_mirror import LocalMirror
-from core.clock import today_str, now_iso
+try:
+    from storage.database import DatabaseManager
+    from storage.local_mirror import LocalMirror
+    from core.clock import today_str, now_iso
+except ImportError:
+    from src.storage.database import DatabaseManager
+    from src.storage.local_mirror import LocalMirror
+    from src.core.clock import today_str, now_iso
 
 
 class TestDealerBillPersistence(unittest.TestCase):

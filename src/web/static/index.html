@@ -736,10 +736,13 @@
           <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             🕒 Server time: connecting…
           </span>
-          <span id="multi-device-sync-badge" style="background: #ecfdf5; color: #047857; border: 1.5px solid #10b981; padding: 1px 7px; border-radius: 4px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" onclick="checkMultiDeviceSync(true)" title="Real-time multi-device sync active. Click to refresh now.">
+          <span id="multi-device-sync-badge" style="background: #ecfdf5; color: #047857; border: 1.5px solid #10b981; padding: 1px 7px; border-radius: 4px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" onclick="forceSyncAllDevicesNow()" title="Real-time multi-device sync active. Click to refresh now.">
             <span id="sync-dot" style="display: inline-block; width: 7px; height: 7px; background: #10b981; border-radius: 50%; box-shadow: 0 0 5px #10b981;"></span>
             <span id="sync-text">🟢 All Devices In Sync</span>
           </span>
+          <button type="button" class="btn btn-sm" onclick="forceSyncAllDevicesNow()" style="background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 9px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.15);" title="Force refresh all bill details and clear any stale local device cache across all devices">
+            🔄 Force Refresh Sync
+          </button>
           <span id="mirror-status-badge" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             📁 Local mirror: checking…
           </span>
@@ -1979,7 +1982,7 @@
       if (!dateVal) return;
 
       try {
-        const res = await fetch(`/api/sync/state?date=${encodeURIComponent(dateVal)}`);
+        const res = await fetch(`/api/sync/state?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) throw new Error("Sync unreachable");
         const state = await res.json();
         if (!state || typeof state.version === 'undefined') return;
@@ -2000,15 +2003,8 @@
           localBadge.innerHTML = `💾 Device Mirror: ${state.day_tx_count} bills saved`;
         }
 
-        if (_lastSyncVersion === 0) {
-          _lastSyncVersion = state.version;
-          if (text) text.textContent = "🟢 All Devices In Sync";
-          if (dot) dot.style.background = "#10b981";
-          if (badge) { badge.style.borderColor = "#10b981"; badge.style.background = "#ecfdf5"; badge.style.color = "#047857"; }
-          return;
-        }
-
-        if (state.version !== _lastSyncVersion || force) {
+        const isInitial = (_lastSyncVersion === 0);
+        if (isInitial || state.version !== _lastSyncVersion || force) {
           _isSyncInProgress = true;
           _lastSyncVersion = state.version;
 
@@ -2053,6 +2049,7 @@
     async function reloadAllDeviceData(dateVal, state) {
       try {
         await loadDailyRecords();
+        await loadDealerSections();
 
         if (!activeDealerId && state && state.next_serial) {
           const sInp = document.getElementById('serial-no');
@@ -2081,14 +2078,56 @@
       }
     }
 
+    async function forceSyncAllDevicesNow() {
+      const btn = (typeof event !== 'undefined' && event && event.target) ? event.target.closest('button') : null;
+      const origText = btn ? btn.innerHTML : '';
+      if (btn) btn.innerHTML = '🔄 Syncing...';
+      try {
+        // Clear cached daily records and master lists in localStorage so no stale data remains
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith(LOCAL_CACHE_KEYS.DAILY_PREFIX) || k.startsWith('nms_taken_bills_') || k === LOCAL_CACHE_KEYS.DEALERS || k === LOCAL_CACHE_KEYS.FLOWERS)) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach(k => localStorage.removeItem(k));
+
+        _lastSyncVersion = 0;
+        await syncServerTime();
+        await loadMasterData();
+        await checkMultiDeviceSync(true);
+
+        const dateInput = document.getElementById('tx-date');
+        const curDate = dateInput ? dateInput.value : todayStr();
+        await loadDailyRecords();
+        await loadDealerSections();
+
+        const activeTab = document.querySelector('.tab-content.active');
+        if (activeTab) {
+          const tid = activeTab.id;
+          if (tid === 'tab-registers') loadLedgerData();
+          else if (tid === 'tab-print') loadCyclePrintPreview();
+          else if (tid === 'tab-dispatch') refreshDispatchTab();
+          else if (tid === 'tab-owner' && typeof loadOwnerDashboard === 'function') loadOwnerDashboard();
+        }
+
+        alert("⚡ All bill details refreshed live from server across all devices!");
+      } catch (err) {
+        alert("Sync error: " + err.message);
+      } finally {
+        if (btn) btn.innerHTML = origText;
+      }
+    }
+
     function startMultiDeviceSync() {
       if (_syncIntervalTimer) clearInterval(_syncIntervalTimer);
-      checkMultiDeviceSync(false);
+      checkMultiDeviceSync(true);
       _syncIntervalTimer = setInterval(() => checkMultiDeviceSync(false), 1500);
 
-      window.addEventListener('focus', () => checkMultiDeviceSync(false));
+      window.addEventListener('focus', () => checkMultiDeviceSync(true));
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) checkMultiDeviceSync(false);
+        if (!document.hidden) checkMultiDeviceSync(true);
       });
       window.addEventListener('online', () => checkMultiDeviceSync(true));
     }
@@ -2131,6 +2170,7 @@
       finishCurrentDealer(); // reset dealer lock on date change
       fetchNextSerialNo(d);
       loadDailyRecords();
+      loadDealerSections();
     }
 
     async function fetchNextSerialNo(dateStr) {
@@ -2166,9 +2206,9 @@
         const todayInput = document.getElementById('tx-date');
         const today = (todayInput ? todayInput.value : '') || new Date().toISOString().split('T')[0];
         const [batchRes, auditRes, dispatchRes] = await Promise.all([
-          fetch(`/api/daily-batch?date=${today}`).then(r => r.json()).catch(() => null),
-          fetch('/api/approvals?status=PENDING').then(r => r.json()).catch(() => []),
-          fetch('/api/dispatch/status').then(r => r.json()).catch(() => null)
+          fetch(`/api/daily-batch?date=${today}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+          fetch('/api/approvals?status=PENDING', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
+          fetch('/api/cycle/status', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
         ]);
 
         if (batchRes) {
@@ -2266,8 +2306,8 @@
     async function loadMasterData() {
       try {
         const [dRes, fRes] = await Promise.all([
-          fetch('/api/dealers').then(r => r.json()),
-          fetch('/api/flowers').then(r => r.json())
+          fetch(`/api/dealers?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()),
+          fetch(`/api/flowers?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json())
         ]);
         dealerList = (dRes || []).map(d => ({
           ...d,
@@ -2931,7 +2971,7 @@
 
       // 2. Authoritative sync with SQLite database on server
       try {
-        const res = await fetch(`/api/daily-batch?date=${dateVal}`);
+        const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         renderDailyRecordsTable(data, dateVal);
         saveLocalDailyCache(dateVal, data);
@@ -2989,7 +3029,7 @@
     // Load Separated Dealer Sections View
     async function loadDealerSections() {
       const dateVal = document.getElementById('tx-date').value;
-      const res = await fetch(`/api/daily-batch?date=${dateVal}`);
+      const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
       const data = await res.json();
       const sections = data.sections || [];
       const container = document.getElementById('dealer-sections-container');
@@ -3422,8 +3462,9 @@
     // Ledger History
     async function loadLedgerData() {
       const did = document.getElementById('filter-ledger-dealer').value;
-      const url = did ? `/api/registers?type=DEALER&party_id=${did}` : `/api/registers?type=DEALER`;
-      const res = await fetch(url);
+      const base = did ? `/api/registers?type=DEALER&party_id=${encodeURIComponent(did)}` : `/api/registers?type=DEALER`;
+      const url = `${base}&_t=${Date.now()}`;
+      const res = await fetch(url, { cache: 'no-store' });
       const data = await res.json();
       const tbody = document.getElementById('ledger-rows');
       tbody.innerHTML = '';
@@ -3903,8 +3944,8 @@
       }
 
       try {
-        const url = `/api/registers?type=DEALER&start_date=${printState.startDate}&end_date=${printState.endDate}`;
-        const res = await fetch(url);
+        const url = `/api/registers?type=DEALER&start_date=${encodeURIComponent(printState.startDate)}&end_date=${encodeURIComponent(printState.endDate)}&_t=${Date.now()}`;
+        const res = await fetch(url, { cache: 'no-store' });
         const allItems = await res.json();
 
         // Group line items by dealer name
@@ -5026,7 +5067,7 @@
       const tbody = document.getElementById('dispatch-dealer-rows');
       if (!tbody) return;
       try {
-        const res = await fetch('/api/dealers');
+        const res = await fetch(`/api/dealers?_t=${Date.now()}`, { cache: 'no-store' });
         const dealers = await res.json();
         if (!Array.isArray(dealers)) throw new Error('Unable to load dealers.');
         if (dealers.length === 0) {
@@ -5234,7 +5275,7 @@
         return;
       }
       try {
-        const res = await fetch(`/api/cycle/dispatches?cycle_key=${encodeURIComponent(cycleKey)}`);
+        const res = await fetch(`/api/cycle/dispatches?cycle_key=${encodeURIComponent(cycleKey)}&_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Unable to load frozen bills.');
         const rows = data.dispatches || [];

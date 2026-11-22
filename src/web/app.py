@@ -117,11 +117,14 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
         logger.info("%s - %s", self.address_string(), fmt % args)
 
     def end_headers(self):
-        # The service worker and manifest must never be served stale, otherwise
-        # devices keep an outdated offline shell.
+        # The service worker, manifest, and HTML app shell must never be served
+        # stale, otherwise devices keep an outdated offline shell or old cache.
         path = urllib.parse.urlparse(getattr(self, 'path', '')).path
+        if path in ('/sw.js', '/manifest.json', '/index.html', '/', '') or path.endswith('.html'):
+            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+            self.send_header('Pragma', 'no-cache')
+            self.send_header('Expires', '0')
         if path in ('/sw.js', '/manifest.json'):
-            self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
             self.send_header('Service-Worker-Allowed', '/')
         super().end_headers()
 
@@ -133,6 +136,9 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+        self.send_header('Pragma', 'no-cache')
+        self.send_header('Expires', '0')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.end_headers()
         self.wfile.write(body)
@@ -465,7 +471,7 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 rows = [dict(r) for r in cursor.fetchall()]
             self._send_json(rows)
 
-        elif path == '/api/cycle/status':
+        elif path in ('/api/cycle/status', '/api/dispatch/status'):
             self._send_json(self.dispatch.status())
 
         elif path == '/api/cycle/dispatches':

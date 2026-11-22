@@ -93,5 +93,25 @@ class TestDeviceDeployment(unittest.TestCase):
         index_text = index_file.read_text(encoding='utf-8')
         self.assertIn("tab-owner", index_text)
 
+    def test_offline_crud_and_print_lock_gate(self):
+        index_file = ROOT_DIR / "src" / "web" / "static" / "index.html"
+        content = index_file.read_text(encoding='utf-8')
+        # Offline Queue & Storage
+        self.assertIn("nms_offline_sync_queue_v1", content)
+        self.assertIn("saveDealerDataLocallyOffline", content)
+        self.assertIn("saveRowEditLocallyOffline", content)
+        self.assertIn("voidDailyRecordLocallyOffline", content)
+        self.assertIn("localCalculateLineItem", content)
+        # Automatic DB Sync
+        self.assertIn("/api/sync/push", content)
+        self.assertIn("syncOfflineQueueWithDatabase", content)
+        self.assertIn("pullAuthoritativeDataToLocalStorage", content)
+        # Print Access Lock Gate
+        self.assertIn("canAccessPrint", content)
+        self.assertIn("showPrintBlockedModal", content)
+        self.assertIn("print-sync-audit-banner", content)
+        self.assertIn("print-access-badge", content)
+
+
 if __name__ == '__main__':
     unittest.main()

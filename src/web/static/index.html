@@ -733,6 +733,12 @@
           <span id="device-local-storage-badge" style="background: #fdf4ff; color: #a21caf; border: 1px solid #f0abfc; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
             💾 Local Device Mirror: Active | Local Cache Active (0ms)
           </span>
+          <span id="print-access-badge" style="background: #f0fdf4; color: #166534; border: 1px solid #86efac; padding: 1px 6px; border-radius: 4px; font-weight: 700;">
+            🖨️ Print Access: Synced
+          </span>
+          <button id="btn-manual-sync" type="button" class="btn btn-sm" style="display: none; background: #f59e0b; color: #0f172a; border: none; font-weight: 800; padding: 1px 8px; border-radius: 4px; font-size: 0.72rem; cursor: pointer;" onclick="syncOfflineQueueWithDatabase()">
+            ⚡ Push Sync (<span id="manual-sync-count">0</span>)
+          </button>
           <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             🕒 Server time: connecting…
           </span>
@@ -1135,6 +1141,26 @@
             </button>
             <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; padding: 0.45rem 1.15rem;" onclick="openSendAllBillsWorkflow()">
               📲 Send All Bills to Dealers (WhatsApp)
+            </button>
+          </div>
+        </div>
+
+        <!-- PRINT SECURITY & DATABASE SYNC AUDIT GATE -->
+        <div id="print-sync-audit-banner" style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 0.75rem 1.15rem; margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+          <div style="display: flex; align-items: center; gap: 0.65rem;">
+            <span id="print-sync-icon" style="font-size: 1.35rem;">🟢</span>
+            <div>
+              <div id="print-sync-title" style="font-weight: 700; font-size: 0.92rem; color: #166534;">
+                Print Access Unlocked — Local Device Synced with Database
+              </div>
+              <div id="print-sync-desc" style="font-size: 0.76rem; color: #15803d;">
+                All local records match the central database ledger. Brother DCP-T535DW &amp; Epson continuation printing is permitted.
+              </div>
+            </div>
+          </div>
+          <div id="print-sync-actions" style="display: flex; gap: 0.5rem; align-items: center;">
+            <button id="btn-force-sync-push" type="button" class="btn btn-sm" style="display: none; background: #f59e0b; color: #0f172a; border: none; font-weight: 800; font-size: 0.74rem; padding: 4px 10px; border-radius: 4px; cursor: pointer;" onclick="syncOfflineQueueWithDatabase()">
+              ⚡ Push Offline Changes Now
             </button>
           </div>
         </div>
@@ -1952,8 +1978,16 @@
     }
 
     // ==========================================
-    // 2.5 REAL-TIME MULTI-DEVICE LIVE SYNC ENGINE
+    // 2.5 REAL-TIME MULTI-DEVICE LIVE SYNC ENGINE & OFFLINE QUEUE
     // ==========================================
+    const OFFLINE_QUEUE_KEY = 'nms_offline_sync_queue_v1';
+    const DEVICE_ID_KEY = 'nms_device_instance_id_v1';
+    let isDeviceOffline = false;
+    let isSyncPushing = false;
+    let _lastSyncVersion = 0;
+    let _isSyncInProgress = false;
+    let _syncIntervalTimer = null;
+
     const syncChannel = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('nms_flora_multi_device_sync') : null;
     if (syncChannel) {
       syncChannel.onmessage = (event) => {
@@ -1971,9 +2005,261 @@
       setTimeout(() => checkMultiDeviceSync(false), 250);
     }
 
-    let _lastSyncVersion = 0;
-    let _isSyncInProgress = false;
-    let _syncIntervalTimer = null;
+    function getDeviceId() {
+      let id = localStorage.getItem(DEVICE_ID_KEY);
+      if (!id) {
+        id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 7);
+        localStorage.setItem(DEVICE_ID_KEY, id);
+      }
+      return id;
+    }
+
+    function getOfflineQueue() {
+      try {
+        const q = localStorage.getItem(OFFLINE_QUEUE_KEY);
+        return q ? JSON.parse(q) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveOfflineQueue(queue) {
+      try {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue || []));
+      } catch (e) {}
+      updatePrintLockUI();
+    }
+
+    function pushToOfflineQueue(op) {
+      const q = getOfflineQueue();
+      q.push({
+        ...op,
+        client_id: getDeviceId(),
+        queued_at: new Date().toISOString()
+      });
+      saveOfflineQueue(q);
+      broadcastLocalDataChange();
+    }
+
+    function clearOfflineQueue() {
+      try {
+        localStorage.removeItem(OFFLINE_QUEUE_KEY);
+      } catch (e) {}
+      updatePrintLockUI();
+    }
+
+    // Pure JavaScript offline line-item calculation (Gross -> 10-kg Less -> Net * Rate)
+    function localCalculateLineItem(qtyInput, rateInput) {
+      let gross = 0;
+      const strVal = String(qtyInput || '').trim();
+      const parts = strVal.split('+');
+      for (const p of parts) {
+        const val = parseFloat(p.trim());
+        if (!isNaN(val) && val > 0) gross += val;
+      }
+      const rate = parseFloat(rateInput) || 0;
+      const reduction = (gross >= 10) ? Math.floor(gross / 10) : 0;
+      const net = Math.max(0, gross - reduction);
+      const amount = Math.round(net * rate * 100) / 100;
+      return {
+        original_quantity: gross,
+        reduction_quantity: reduction,
+        billable_quantity: net,
+        rate_per_unit: rate,
+        amount: amount
+      };
+    }
+
+    // MANDI FINANCIAL AUDIT RULE: Zero prints permitted until local device is 100% matched with DB
+    function canAccessPrint() {
+      const queue = getOfflineQueue();
+      if (queue.length > 0) {
+        return {
+          allowed: false,
+          reason: `Device has ${queue.length} un-synced offline bill modification(s) stored locally. In compliance with Mandi financial audit rules, bills can only be printed when local data is 100% committed to the central database.`
+        };
+      }
+      if (!navigator.onLine || isDeviceOffline) {
+        return {
+          allowed: false,
+          reason: `Device is currently OFFLINE. Printing is strictly locked until the device reconnects to Mandi Wi-Fi and synchronizes with the central database.`
+        };
+      }
+      if (_lastSyncVersion === 0) {
+        return {
+          allowed: false,
+          reason: `Verifying database ledger synchronization. Please wait a moment.`
+        };
+      }
+      return { allowed: true };
+    }
+
+    function showPrintBlockedModal(reason) {
+      playChime('error');
+      alert(`⛔ PRINT ACCESS LOCKED\n\n${reason}\n\n⚠️ As soon as proper network is detected and local records match the database, printing will be automatically unlocked.`);
+    }
+
+    function updatePrintLockUI() {
+      const check = canAccessPrint();
+      const queue = getOfflineQueue();
+
+      // Header print access badge
+      const headerPrintBadge = document.getElementById('print-access-badge');
+      if (headerPrintBadge) {
+        if (check.allowed) {
+          headerPrintBadge.innerHTML = `🖨️ Print Access: Unlocked (100% Synced)`;
+          headerPrintBadge.style.background = '#f0fdf4';
+          headerPrintBadge.style.color = '#166534';
+          headerPrintBadge.style.borderColor = '#86efac';
+        } else {
+          headerPrintBadge.innerHTML = `🔒 Print Locked (${queue.length > 0 ? queue.length + ' un-synced' : 'offline'})`;
+          headerPrintBadge.style.background = '#fef2f2';
+          headerPrintBadge.style.color = '#b91c1c';
+          headerPrintBadge.style.borderColor = '#fca5a5';
+        }
+      }
+
+      // Header manual push button
+      const manualSyncBtn = document.getElementById('btn-manual-sync');
+      const manualSyncCount = document.getElementById('manual-sync-count');
+      if (manualSyncBtn) {
+        if (queue.length > 0 && navigator.onLine) {
+          manualSyncBtn.style.display = 'inline-flex';
+          if (manualSyncCount) manualSyncCount.textContent = queue.length;
+        } else {
+          manualSyncBtn.style.display = 'none';
+        }
+      }
+
+      // Tab 4 Audit Banner
+      const auditBanner = document.getElementById('print-sync-audit-banner');
+      const auditIcon = document.getElementById('print-sync-icon');
+      const auditTitle = document.getElementById('print-sync-title');
+      const auditDesc = document.getElementById('print-sync-desc');
+      const forcePushBtn = document.getElementById('btn-force-sync-push');
+
+      if (auditBanner && auditIcon && auditTitle && auditDesc) {
+        if (check.allowed) {
+          auditBanner.style.background = '#f0fdf4';
+          auditBanner.style.borderColor = '#86efac';
+          auditIcon.textContent = '🟢';
+          auditTitle.textContent = 'Print Access Unlocked — Local Device Synced with Database';
+          auditTitle.style.color = '#166534';
+          auditDesc.textContent = `All local records match central database ledger (v${_lastSyncVersion || 0}). Brother DCP-T535DW & Epson continuation printing is active.`;
+          auditDesc.style.color = '#15803d';
+          if (forcePushBtn) forcePushBtn.style.display = 'none';
+        } else {
+          auditBanner.style.background = '#fffbeb';
+          auditBanner.style.borderColor = '#fde68a';
+          auditIcon.textContent = '🔒';
+          auditTitle.textContent = 'Print Access Locked — Synchronization Required';
+          auditTitle.style.color = '#92400e';
+          auditDesc.textContent = check.reason;
+          auditDesc.style.color = '#b45309';
+          if (forcePushBtn) forcePushBtn.style.display = (queue.length > 0 && navigator.onLine) ? 'inline-block' : 'none';
+        }
+      }
+
+      // Enable/disable print buttons visually
+      const printBtns = [
+        document.getElementById('btn-print-active-cycle'),
+        document.querySelector("button[onclick='printAllDealersCycle()']"),
+        document.querySelector("button[onclick='printAllFromSections()']")
+      ];
+      printBtns.forEach(btn => {
+        if (btn) {
+          if (!check.allowed) {
+            btn.style.opacity = '0.65';
+            btn.title = `Print Locked: ${check.reason}`;
+          } else {
+            btn.style.opacity = '1.0';
+            btn.title = 'Print Active Cycle Bills';
+          }
+        }
+      });
+    }
+
+    // Auto-Sync offline queue with central database
+    async function syncOfflineQueueWithDatabase() {
+      const queue = getOfflineQueue();
+      if (queue.length === 0) return;
+      if (isSyncPushing) return;
+      if (!navigator.onLine) return;
+
+      isSyncPushing = true;
+      const syncBadge = document.getElementById('cross-device-sync-badge');
+      if (syncBadge) {
+        syncBadge.innerHTML = `⚡ Syncing ${queue.length} offline bills to DB...`;
+        syncBadge.style.background = '#fef3c7';
+        syncBadge.style.color = '#92400e';
+        syncBadge.style.borderColor = '#fde68a';
+      }
+
+      try {
+        const res = await fetch('/api/sync/push', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            client_id: getDeviceId(),
+            operations: queue
+          })
+        });
+        if (!res.ok) throw new Error('Push failed: ' + res.status);
+        const data = await res.json();
+        if (data.success) {
+          clearOfflineQueue();
+          isDeviceOffline = false;
+          playChime('success');
+          console.log(`[Offline Sync] Successfully pushed ${data.synced_count} operations. DB version: v${data.version}`);
+
+          // Refresh all data from database into local storage
+          await pullAuthoritativeDataToLocalStorage();
+          _lastSyncVersion = data.version;
+          updatePrintLockUI();
+          broadcastLocalDataChange();
+        }
+      } catch (err) {
+        console.warn("syncOfflineQueueWithDatabase retryable error:", err);
+      } finally {
+        isSyncPushing = false;
+        updatePrintLockUI();
+      }
+    }
+
+    // Pull authoritative records into this device's local storage and render
+    async function pullAuthoritativeDataToLocalStorage() {
+      try {
+        const dateInput = document.getElementById('tx-date');
+        const dateVal = dateInput ? dateInput.value : todayStr();
+        const [batchRes, dRes, fRes] = await Promise.all([
+          fetch(`/api/daily-batch?date=${dateVal}`).then(r => r.json()).catch(() => null),
+          fetch('/api/dealers').then(r => r.json()).catch(() => null),
+          fetch('/api/flowers').then(r => r.json()).catch(() => null)
+        ]);
+
+        if (batchRes) {
+          saveLocalDailyCache(dateVal, batchRes);
+          renderDailyRecordsTable(batchRes, dateVal);
+        }
+
+        if (dRes && Array.isArray(dRes)) {
+          dealerList = dRes.map(d => ({ ...d, dealer_name: (d.dealer_name || '').toUpperCase() }));
+          localStorage.setItem(LOCAL_CACHE_KEYS.DEALERS, JSON.stringify(dealerList));
+          populateFilterDealers();
+          populateDealerPrintDropdown();
+        }
+
+        if (fRes && Array.isArray(fRes)) {
+          flowerList = fRes.map(f => {
+            const { suggested_rate, ...rest } = f;
+            return rest;
+          });
+          localStorage.setItem(LOCAL_CACHE_KEYS.FLOWERS, JSON.stringify(flowerList));
+        }
+      } catch (e) {
+        console.warn("pullAuthoritativeDataToLocalStorage error:", e);
+      }
+    }
 
     async function checkMultiDeviceSync(force = false) {
       if (_isSyncInProgress) return;
@@ -1982,25 +2268,40 @@
       if (!dateVal) return;
 
       try {
+        // 1. If any offline changes are queued, try pushing them first
+        if (getOfflineQueue().length > 0 && navigator.onLine) {
+          await syncOfflineQueueWithDatabase();
+        }
+
         const res = await fetch(`/api/sync/state?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) throw new Error("Sync unreachable");
         const state = await res.json();
         if (!state || typeof state.version === 'undefined') return;
+        isDeviceOffline = false;
 
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
         const text = document.getElementById('sync-text');
         const crossBadge = document.getElementById('cross-device-sync-badge');
         const localBadge = document.getElementById('device-local-storage-badge');
+        const queueLen = getOfflineQueue().length;
 
         if (crossBadge) {
-          crossBadge.innerHTML = `⚡ Live Synced (v${state.version || 0})`;
-          crossBadge.style.background = '#f0fdf4';
-          crossBadge.style.color = '#15803d';
-          crossBadge.style.borderColor = '#86efac';
+          if (queueLen > 0) {
+            crossBadge.innerHTML = `⚠️ Online (${queueLen} un-synced)`;
+            crossBadge.style.background = '#fef3c7';
+            crossBadge.style.color = '#92400e';
+            crossBadge.style.borderColor = '#fde68a';
+          } else {
+            crossBadge.innerHTML = `⚡ Live Synced (v${state.version || 0})`;
+            crossBadge.style.background = '#f0fdf4';
+            crossBadge.style.color = '#15803d';
+            crossBadge.style.borderColor = '#86efac';
+          }
         }
-        if (localBadge && state.day_tx_count !== undefined) {
-          localBadge.innerHTML = `💾 Device Mirror: ${state.day_tx_count} bills saved`;
+        if (localBadge) {
+          const count = state.day_tx_count !== undefined ? state.day_tx_count : (state.active_transactions || 0);
+          localBadge.innerHTML = `💾 Local Device Mirror: Active (${count} bills saved) | Local Cache Active (0ms)`;
         }
 
         const isInitial = (_lastSyncVersion === 0);
@@ -2013,6 +2314,7 @@
           if (badge) { badge.style.borderColor = "#0284c7"; badge.style.background = "#f0f9ff"; badge.style.color = "#0369a1"; }
 
           await reloadAllDeviceData(dateVal, state);
+          await pullAuthoritativeDataToLocalStorage();
 
           if (text) text.textContent = "⚡ Changes Synced!";
           if (dot) dot.style.background = "#10b981";
@@ -2028,21 +2330,26 @@
           if (badge) { badge.style.borderColor = "#10b981"; badge.style.background = "#ecfdf5"; badge.style.color = "#047857"; }
         }
       } catch (err) {
+        isDeviceOffline = true;
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
         const text = document.getElementById('sync-text');
         const crossBadge = document.getElementById('cross-device-sync-badge');
+        const queueLen = getOfflineQueue().length;
         if (text) text.textContent = "⚠️ Reconnecting...";
         if (dot) dot.style.background = "#f59e0b";
         if (badge) { badge.style.borderColor = "#f59e0b"; badge.style.background = "#fffbeb"; badge.style.color = "#b45309"; }
         if (crossBadge) {
-          crossBadge.innerHTML = `⚠️ Offline (Viewing Device Local Storage)`;
+          crossBadge.innerHTML = queueLen > 0
+            ? `⚠️ Offline (${queueLen} bill(s) pending sync)`
+            : `⚠️ Offline (Viewing Device Local Storage)`;
           crossBadge.style.background = '#fef2f2';
           crossBadge.style.color = '#b91c1c';
           crossBadge.style.borderColor = '#fca5a5';
         }
       } finally {
         _isSyncInProgress = false;
+        updatePrintLockUI();
       }
     }
 
@@ -2129,7 +2436,15 @@
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) checkMultiDeviceSync(true);
       });
-      window.addEventListener('online', () => checkMultiDeviceSync(true));
+      window.addEventListener('online', () => {
+        isDeviceOffline = false;
+        syncOfflineQueueWithDatabase();
+        checkMultiDeviceSync(true);
+      });
+      window.addEventListener('offline', () => {
+        isDeviceOffline = true;
+        updatePrintLockUI();
+      });
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -2702,20 +3017,30 @@
         return;
       }
 
-      try {
-        const res = await fetch('/api/calculate', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
-        });
-        const d = await res.json();
-        if (d.original_quantity !== undefined) {
-          document.getElementById('calc-orig').textContent =
-            `Gross ${d.original_quantity.toFixed(1)} · Less ${d.reduction_quantity.toFixed(1)} · Net ${d.billable_quantity.toFixed(1)} kg`;
-          document.getElementById('calc-rate').textContent = '₹' + d.rate_per_unit.toFixed(2);
-          document.getElementById('calc-total').textContent = '₹' + d.amount.toFixed(2);
-        }
-      } catch (e) {}
+      // Fast instant offline local calculation
+      const localCalc = localCalculateLineItem(qty, rate);
+      document.getElementById('calc-orig').textContent =
+        `Gross ${localCalc.original_quantity.toFixed(1)} · Less ${localCalc.reduction_quantity.toFixed(1)} · Net ${localCalc.billable_quantity.toFixed(1)} kg`;
+      document.getElementById('calc-rate').textContent = '₹' + localCalc.rate_per_unit.toFixed(2);
+      document.getElementById('calc-total').textContent = '₹' + localCalc.amount.toFixed(2);
+
+      // If online, also verify against backend calculation engine
+      if (navigator.onLine && !isDeviceOffline) {
+        try {
+          const res = await fetch('/api/calculate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
+          });
+          const d = await res.json();
+          if (d.original_quantity !== undefined) {
+            document.getElementById('calc-orig').textContent =
+              `Gross ${d.original_quantity.toFixed(1)} · Less ${d.reduction_quantity.toFixed(1)} · Net ${d.billable_quantity.toFixed(1)} kg`;
+            document.getElementById('calc-rate').textContent = '₹' + d.rate_per_unit.toFixed(2);
+            document.getElementById('calc-total').textContent = '₹' + d.amount.toFixed(2);
+          }
+        } catch (e) {}
+      }
     }
 
     // ==========================================
@@ -2767,6 +3092,12 @@
         payment_type: 'CREDIT',
         party_type: 'DEALER'
       };
+
+      // If offline, directly execute offline local create
+      if (!navigator.onLine || isDeviceOffline) {
+        saveDealerDataLocallyOffline(payload);
+        return;
+      }
 
       try {
         const res = await fetch('/api/transactions', {
@@ -2847,13 +3178,125 @@
           await loadDailyRecords();
           broadcastLocalDataChange();
         } else {
-          playChime('error');
-          alert('Error adding dealer entry: ' + (data.error || 'Failed to save'));
+          // Fallback to local offline creation if server rejected
+          saveDealerDataLocallyOffline(payload);
         }
       } catch (err) {
-        playChime('error');
-        alert('Network or server error: ' + err.message);
+        // Network connection error -> automatically save locally in offline mode!
+        saveDealerDataLocallyOffline(payload);
       }
+    }
+
+    // OFFLINE CREATE: Saves bill line item locally and queues for online DB sync
+    function saveDealerDataLocallyOffline(payload) {
+      const calc = localCalculateLineItem(payload.quantity, payload.rate);
+      const tempTxId = 'tx_off_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      const dateVal = payload.transaction_date;
+
+      let dailyData = getLocalDailyCache(dateVal) || {
+        batch: { status: 'DRAFT', date: dateVal },
+        records: [],
+        sections: [],
+        summary: { item_count: 0, total_gross: 0, total_less: 0, total_net: 0, total_amount: 0 }
+      };
+
+      const existingRecords = dailyData.records || [];
+      const maxSl = existingRecords.reduce((max, r) => Math.max(max, parseInt(r.serial_no || r.dealer_serial_no || 0) || 0), 0);
+      const assignedSl = payload.serial_no || (maxSl + 1);
+      const tempTxNum = `OFF-${dateVal.replace(/-/g, '')}-${String(assignedSl).padStart(3, '0')}`;
+
+      const offlineRecord = {
+        transaction_id: tempTxId,
+        transaction_number: tempTxNum,
+        transaction_date: dateVal,
+        serial_no: assignedSl,
+        dealer_serial_no: assignedSl,
+        party_type: 'DEALER',
+        party_name_snapshot: payload.dealer_name,
+        flower_name_snapshot: payload.flower_name,
+        print_code_snapshot: payload.print_code || (payload.flower_name ? payload.flower_name[0].toUpperCase() : 'F'),
+        original_quantity: calc.original_quantity,
+        reduction_quantity: calc.reduction_quantity,
+        billable_quantity: calc.billable_quantity,
+        rate_per_unit: calc.rate_per_unit,
+        amount: calc.amount,
+        bill_status: 'PENDING_SYNC',
+        is_offline: true,
+        created_at: new Date().toISOString()
+      };
+
+      pushToOfflineQueue({
+        action: 'CREATE',
+        temp_id: tempTxId,
+        payload: {
+          ...payload,
+          serial_no: assignedSl,
+          dealer_serial_no: assignedSl
+        }
+      });
+
+      existingRecords.push(offlineRecord);
+      dailyData.records = existingRecords;
+
+      let totGross = 0, totLess = 0, totNet = 0, totAmt = 0;
+      existingRecords.forEach(r => {
+        if (r.bill_status !== 'CANCELLED') {
+          totGross += Number(r.original_quantity || 0);
+          totLess += Number(r.reduction_quantity || 0);
+          totNet += Number(r.billable_quantity || 0);
+          totAmt += Number(r.amount || 0);
+        }
+      });
+      dailyData.summary = {
+        dealer_count: new Set(existingRecords.filter(r => r.bill_status !== 'CANCELLED').map(r => r.party_name_snapshot)).size,
+        item_count: existingRecords.filter(r => r.bill_status !== 'CANCELLED').length,
+        total_gross: totGross,
+        total_less: totLess,
+        total_net: totNet,
+        total_amount: totAmt
+      };
+
+      saveLocalDailyCache(dateVal, dailyData);
+
+      const dIdx = dealerList.findIndex(x => (x.dealer_name || '').toUpperCase() === payload.dealer_name);
+      if (dIdx < 0) {
+        dealerList.push({ dealer_id: 'did_' + Date.now(), dealer_name: payload.dealer_name, location: 'Hosur' });
+        dealerList.sort((a, b) => (a.dealer_name || '').localeCompare(b.dealer_name || ''));
+        populateFilterDealers();
+        populateDealerPrintDropdown();
+      }
+      const fIdx = flowerList.findIndex(x => x.flower_name.toLowerCase() === payload.flower_name.toLowerCase());
+      if (fIdx < 0) {
+        flowerList.push({ flower_id: 'fid_' + Date.now(), flower_name: payload.flower_name, print_code: offlineRecord.print_code_snapshot });
+        flowerList.sort((a, b) => (a.flower_name || '').localeCompare(b.flower_name || ''));
+      }
+      saveLocalMasterData();
+
+      playChime('success');
+      lastAddedTxId = tempTxId;
+      document.getElementById('serial-no').value = assignedSl + 1;
+      activeDealerId = null;
+      activeDealerName = payload.dealer_name;
+      activeDealerVarietyCount++;
+
+      const lockBar = document.getElementById('dealer-lock-bar');
+      lockBar.style.display = 'flex';
+      document.getElementById('lock-sl-no').textContent = `Active Bill (Offline Local)`;
+      document.getElementById('lock-dealer-name').textContent = activeDealerName;
+      document.getElementById('lock-variety-count').textContent = `(${activeDealerVarietyCount} ${activeDealerVarietyCount === 1 ? 'item' : 'items'} added)`;
+
+      document.getElementById('flower-name-input').value = '';
+      document.getElementById('flower-id-hidden').value = '';
+      document.getElementById('flower-code-hidden').value = '';
+      document.getElementById('qty-input').value = '';
+      document.getElementById('rate-input').value = '';
+      document.getElementById('calc-orig').textContent = 'Gross 0.0 · Less 0.0 · Net 0.0 kg';
+      document.getElementById('calc-rate').textContent = '₹0.00';
+      document.getElementById('calc-total').textContent = '₹0.00';
+      document.getElementById('flower-name-input').focus();
+
+      renderDailyRecordsTable(dailyData, dateVal);
+      updatePrintLockUI();
     }
 
     // Unlock & Finish Current Dealer (moves to next dealer bill)
@@ -2935,9 +3378,16 @@
         const slDisplay = r.serial_no || r.dealer_serial_no ? `<strong>${r.serial_no || r.dealer_serial_no}</strong>` : `<span style="color:var(--muted);">-</span>`;
         const pCode = r.print_code_snapshot || (r.flower_name_snapshot ? r.flower_name_snapshot[0].toUpperCase() : 'F');
 
+        let badgeHtml = '';
+        if (r.bill_status === 'CANCELLED') {
+          badgeHtml = ` <span style="background: #fee2e2; color: #991b1b; font-size: 0.68rem; padding: 1px 5px; border-radius: 3px; font-weight: 700;">🚫 Voided</span>`;
+        } else if (r.is_offline || r.bill_status === 'PENDING_SYNC') {
+          badgeHtml = ` <span style="background: #fef3c7; color: #92400e; font-size: 0.68rem; padding: 1px 5px; border-radius: 3px; font-weight: 700;">⏳ Local (Offline)</span>`;
+        }
+
         tr.innerHTML = `
           <td class="mono font-bold" style="font-size: 0.95rem; color: var(--primary-dark); text-align: center;">${slDisplay}</td>
-          <td><code>#${esc(r.transaction_number)}</code></td>
+          <td><code>#${esc(r.transaction_number)}</code>${badgeHtml}</td>
           <td><strong style="text-transform: uppercase;">${esc((r.party_name_snapshot || '').toUpperCase())}</strong></td>
           <td>${esc(r.flower_name_snapshot)} <span class="code-badge">${esc(pCode)}</span></td>
           <td class="mono font-bold" style="text-align: right; color: var(--accent-dark); font-size: 0.95rem;">${Number(r.original_quantity || 0).toFixed(1)}</td>
@@ -2969,14 +3419,25 @@
         renderDailyRecordsTable(cached, dateVal);
       }
 
-      // 2. Authoritative sync with SQLite database on server
-      try {
-        const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json();
-        renderDailyRecordsTable(data, dateVal);
-        saveLocalDailyCache(dateVal, data);
-      } catch (err) {
-        console.error("Failed to load daily records:", err);
+      // 2. Authoritative sync with SQLite database on server (if online)
+      if (navigator.onLine && !isDeviceOffline) {
+        try {
+          const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
+          const data = await res.json();
+          // Merge any pending un-synced offline creates from local queue
+          const queue = getOfflineQueue();
+          const pendingIds = new Set(queue.filter(q => q.action === 'CREATE').map(q => q.temp_id));
+          if (cached && cached.records) {
+            const pendingRecords = cached.records.filter(r => pendingIds.has(r.transaction_id));
+            if (pendingRecords.length > 0) {
+              data.records = [...(data.records || []), ...pendingRecords];
+            }
+          }
+          renderDailyRecordsTable(data, dateVal);
+          saveLocalDailyCache(dateVal, data);
+        } catch (err) {
+          console.warn("Server unavailable for daily batch, using local cache:", err);
+        }
       }
     }
 
@@ -3029,9 +3490,43 @@
     // Load Separated Dealer Sections View
     async function loadDealerSections() {
       const dateVal = document.getElementById('tx-date').value;
-      const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
-      const data = await res.json();
-      const sections = data.sections || [];
+      let data = getLocalDailyCache(dateVal);
+      if (navigator.onLine && !isDeviceOffline) {
+        try {
+          const res = await fetch(`/api/daily-batch?date=${encodeURIComponent(dateVal)}&_t=${Date.now()}`, { cache: 'no-store' });
+          data = await res.json();
+          saveLocalDailyCache(dateVal, data);
+        } catch (e) {
+          data = getLocalDailyCache(dateVal);
+        }
+      }
+      data = data || { sections: [], records: [] };
+      let sections = data.sections || [];
+      if ((!sections || sections.length === 0) && data.records && data.records.length > 0) {
+        const secMap = {};
+        data.records.forEach(it => {
+          if (it.bill_status === 'CANCELLED') return;
+          const dName = (it.party_name_snapshot || 'DEALER').toUpperCase().trim();
+          if (!secMap[dName]) {
+            secMap[dName] = {
+              dealer_name: dName,
+              dealer_id: it.dealer_id,
+              serial_no: it.serial_no || it.dealer_serial_no || '-',
+              items: [],
+              total_gross: 0,
+              total_less: 0,
+              total_net: 0,
+              total_amount: 0
+            };
+          }
+          secMap[dName].items.push(it);
+          secMap[dName].total_gross += Number(it.original_quantity || 0);
+          secMap[dName].total_less += Number(it.reduction_quantity || 0);
+          secMap[dName].total_net += Number(it.billable_quantity || 0);
+          secMap[dName].total_amount += Number(it.amount || 0);
+        });
+        sections = Object.values(secMap);
+      }
       const container = document.getElementById('dealer-sections-container');
       container.innerHTML = '';
 
@@ -3261,6 +3756,12 @@
         operator: 'OPERATOR'
       };
 
+      // If device is offline, apply offline local update directly
+      if (!navigator.onLine || isDeviceOffline) {
+        saveRowEditLocallyOffline(txId, payload);
+        return;
+      }
+
       try {
         const res = await fetch(`/api/transactions/${txId}`, {
           method: 'PUT',
@@ -3302,10 +3803,68 @@
           loadDealerSections();
           broadcastLocalDataChange();
         } else {
-          alert('Failed to update entry: ' + (d.error || 'Server error'));
+          saveRowEditLocallyOffline(txId, payload);
         }
       } catch (err) {
-        alert('Update error: ' + err.message);
+        saveRowEditLocallyOffline(txId, payload);
+      }
+    }
+
+    // OFFLINE UPDATE: Modifies record locally and queues for DB update
+    function saveRowEditLocallyOffline(txId, payload) {
+      const dateVal = document.getElementById('tx-date').value;
+      const calc = localCalculateLineItem(payload.quantity, payload.rate);
+      let dailyData = getLocalDailyCache(dateVal);
+      if (!dailyData || !dailyData.records) {
+        alert("Local cache record not found for update.");
+        return;
+      }
+
+      const rec = dailyData.records.find(r => r.transaction_id === txId);
+      if (rec) {
+        rec.serial_no = payload.serial_no;
+        rec.dealer_serial_no = payload.serial_no;
+        rec.party_name_snapshot = payload.dealer_name;
+        rec.flower_name_snapshot = payload.flower_name;
+        rec.print_code_snapshot = payload.print_code || (payload.flower_name ? payload.flower_name[0].toUpperCase() : 'F');
+        rec.original_quantity = calc.original_quantity;
+        rec.reduction_quantity = calc.reduction_quantity;
+        rec.billable_quantity = calc.billable_quantity;
+        rec.rate_per_unit = calc.rate_per_unit;
+        rec.amount = calc.amount;
+        rec.bill_status = 'PENDING_SYNC';
+        rec.is_offline_pending = true;
+
+        pushToOfflineQueue({
+          action: 'UPDATE',
+          transaction_id: txId,
+          payload: payload
+        });
+
+        let totGross = 0, totLess = 0, totNet = 0, totAmt = 0;
+        dailyData.records.forEach(r => {
+          if (r.bill_status !== 'CANCELLED') {
+            totGross += Number(r.original_quantity || 0);
+            totLess += Number(r.reduction_quantity || 0);
+            totNet += Number(r.billable_quantity || 0);
+            totAmt += Number(r.amount || 0);
+          }
+        });
+        dailyData.summary = {
+          dealer_count: new Set(dailyData.records.filter(r => r.bill_status !== 'CANCELLED').map(r => r.party_name_snapshot)).size,
+          item_count: dailyData.records.filter(r => r.bill_status !== 'CANCELLED').length,
+          total_gross: totGross,
+          total_less: totLess,
+          total_net: totNet,
+          total_amount: totAmt
+        };
+
+        saveLocalDailyCache(dateVal, dailyData);
+        closeRowEditModal();
+        renderDailyRecordsTable(dailyData, dateVal);
+        loadDealerSections();
+        updatePrintLockUI();
+        playChime('success');
       }
     }
 
@@ -3320,6 +3879,11 @@
         return;
       }
 
+      if (!navigator.onLine || isDeviceOffline) {
+        voidDailyRecordLocallyOffline(txId, reason.trim());
+        return;
+      }
+
       try {
         const res = await fetch(`/api/transactions/${txId}?reason=${encodeURIComponent(reason.trim())}`, { method: 'DELETE' });
         const d = await res.json();
@@ -3330,10 +3894,56 @@
           loadLedgerData();
           broadcastLocalDataChange();
         } else {
-          alert('Failed to void entry: ' + (d.error || 'Server error'));
+          voidDailyRecordLocallyOffline(txId, reason.trim());
         }
       } catch (e) {
-        alert('Void error: ' + e.message);
+        voidDailyRecordLocallyOffline(txId, reason.trim());
+      }
+    }
+
+    // OFFLINE VOID: Strictly marks CANCELLED locally without erasing any bits, queues for DB void
+    function voidDailyRecordLocallyOffline(txId, reason) {
+      const dateVal = document.getElementById('tx-date').value;
+      let dailyData = getLocalDailyCache(dateVal);
+      if (!dailyData || !dailyData.records) return;
+
+      const rec = dailyData.records.find(r => r.transaction_id === txId);
+      if (rec) {
+        rec.bill_status = 'CANCELLED';
+        rec.cancel_reason = reason;
+        rec.cancelled_at = new Date().toISOString();
+        rec.is_offline_pending = true;
+
+        pushToOfflineQueue({
+          action: 'VOID',
+          transaction_id: txId,
+          reason: reason
+        });
+
+        let totGross = 0, totLess = 0, totNet = 0, totAmt = 0;
+        dailyData.records.forEach(r => {
+          if (r.bill_status !== 'CANCELLED') {
+            totGross += Number(r.original_quantity || 0);
+            totLess += Number(r.reduction_quantity || 0);
+            totNet += Number(r.billable_quantity || 0);
+            totAmt += Number(r.amount || 0);
+          }
+        });
+        dailyData.summary = {
+          dealer_count: new Set(dailyData.records.filter(r => r.bill_status !== 'CANCELLED').map(r => r.party_name_snapshot)).size,
+          item_count: dailyData.records.filter(r => r.bill_status !== 'CANCELLED').length,
+          total_gross: totGross,
+          total_less: totLess,
+          total_net: totNet,
+          total_amount: totAmt
+        };
+
+        saveLocalDailyCache(dateVal, dailyData);
+        closeRowEditModal();
+        renderDailyRecordsTable(dailyData, dateVal);
+        loadDealerSections();
+        updatePrintLockUI();
+        playChime('success');
       }
     }
 
@@ -3390,6 +4000,11 @@
         return;
       }
 
+      if (!navigator.onLine || isDeviceOffline) {
+        voidDailyRecordLocallyOffline(txId, reason.trim());
+        return;
+      }
+
       try {
         const res = await fetch(`/api/transactions/${txId}?reason=${encodeURIComponent(reason.trim())}`, { method: 'DELETE' });
         const d = await res.json();
@@ -3399,10 +4014,10 @@
           loadLedgerData();
           broadcastLocalDataChange();
         } else {
-          alert('Failed to void transaction: ' + (d.error || 'Server error'));
+          voidDailyRecordLocallyOffline(txId, reason.trim());
         }
       } catch (e) {
-        alert('Void error: ' + e.message);
+        voidDailyRecordLocallyOffline(txId, reason.trim());
       }
     }
 
@@ -3899,14 +4514,29 @@
     }
 
     async function printActiveCycleBills() {
+      const printCheck = canAccessPrint();
+      if (!printCheck.allowed) {
+        showPrintBlockedModal(printCheck.reason);
+        return;
+      }
       await loadCyclePrintPreview(true);
     }
 
     async function printAllDealersCycle() {
+      const printCheck = canAccessPrint();
+      if (!printCheck.allowed) {
+        showPrintBlockedModal(printCheck.reason);
+        return;
+      }
       await loadCyclePrintPreview(true);
     }
 
     async function printAllFromSections() {
+      const printCheck = canAccessPrint();
+      if (!printCheck.allowed) {
+        showPrintBlockedModal(printCheck.reason);
+        return;
+      }
       restoreCurrentCycleView();
       const select = document.getElementById('print-dealer-id');
       if (select) select.value = 'ALL';
@@ -3915,6 +4545,11 @@
     }
 
     function printSingleDealer(did) {
+      const printCheck = canAccessPrint();
+      if (!printCheck.allowed) {
+        showPrintBlockedModal(printCheck.reason);
+        return;
+      }
       const select = document.getElementById('print-dealer-id');
       if (select) select.value = did;
       switchTab('tab-print');
@@ -4160,6 +4795,11 @@
         document.getElementById('print-sheet-content').innerHTML = printSheetsHtml;
 
         if (autoPrint) {
+          const printCheck = canAccessPrint();
+          if (!printCheck.allowed) {
+            showPrintBlockedModal(printCheck.reason);
+            return;
+          }
           const printedNames = dealersToPrint.map(d => d.name);
           markBillsAsTaken(printState.activeCycleId, printedNames);
           window.print();

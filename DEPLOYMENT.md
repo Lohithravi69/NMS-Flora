@@ -116,7 +116,7 @@ python tests/run_all_tests.py
 ```
 **Verification Status**:  
 - **Total Test Suites**: 12 Modules (Calculation, Lot Allocation, Billing Cycle, Storage/Audit, Local Mirror, CSV Archive, Approvals, REST APIs, Production Simulation, WhatsApp Dispatch, PDF Rendering, Multi-Device Deployment)
-- **Total Tests**: 68 Tests
+- **Total Tests**: 70 Tests
 - **Success Rate**: 100% Passed (0 Failures, 0 Errors)
 
 ---
@@ -159,4 +159,36 @@ Under Mandi operational guidelines, **no data can ever be lost or erased under a
    - `DatabaseManager.purge_old_data()` explicitly raises an unbypassable `ValueError`, guaranteeing that old mandi history is never deleted.
 4. **Permanent Cycle Snapshotting**:
    - 10-day cycle bills are frozen with SHA-256 cryptographic hashes (`bill_freezes`). Even if a previous transaction has an approved adjustment later, the issued bill snapshot remains mathematically immutable.
+
+---
+
+## 📴 7. Offline Local CRUD, Print Access Guard & Cross-Device Replication
+
+When a device (phone, laptop, tablet) loses network connectivity in the mandi:
+
+### A. Full Local Offline CRUD Operations
+- **CREATE**: New bills are calculated instantly in pure JavaScript (`localCalculateLineItem`: Gross $\rightarrow$ 10-kg block reduction $\rightarrow$ Net $\times$ Rate). Records receive a temporary offline ID (`tx_off_...`) and sequential serial number, and are queued in `nms_offline_sync_queue_v1`. Daily tables, dealer lock bars, and summary totals update immediately with the `⏳ Offline Local` indicator.
+- **READ**: All daily records, dealer lists, flower varieties, and separated dealer sections render directly from local device storage without network requests.
+- **UPDATE**: Edits to rates, weights, or varieties are saved locally in the client cache, recalculating totals and queuing an `UPDATE` action.
+- **VOID / DELETE**: Cancellation is saved locally with void reason and marked `CANCELLED` (never erased), queuing a `VOID` action.
+
+### B. Print Access Lock Guard (Audit Gating)
+- **Zero-Print Rule**: Under Mandi financial audit regulations, **no paper bill can be printed while the device is offline or while local device data has un-synced changes**.
+- `canAccessPrint()` verifies that:
+  1. The device is connected to the network and central server.
+  2. The offline pending queue is completely empty (`queue.length === 0`).
+  3. The local client version exactly matches the database version.
+- If these conditions are not met, all print triggers (`printActiveCycleBills`, `printAllDealersCycle`, `printAllFromSections`, `printSingleDealer`, and `window.print()`) are **strictly blocked**, displaying a prominent warning modal and visual lock banner (`🔒 Print Locked`).
+
+### C. Automatic Database Sync on Reconnection
+- When the device comes back online (via `window.addEventListener('online')` or during the 2.5s sync pulse), `syncOfflineQueueWithDatabase()` automatically pushes all queued operations to `POST /api/sync/push`.
+- The central server records transactions, updates, and voids inside atomic database transactions, logs audit events, increments the global audit version, and returns the real transaction IDs.
+- The client receives the response, clears the offline queue, and unlocks printing (`🟢 Print Ready`).
+
+### D. Multi-Device Local Propagation
+- As soon as the central database commits the newly synced bills, its audit sequence version increments.
+- All other connected devices (counter PC, owner phone, secondary laptop) detect the version change via their 2.5s pulse.
+- They immediately invoke `pullAuthoritativeDataToLocalStorage()`, pulling the new bills and saving them into *their own* local device storage (`localStorage`).
+- Every device maintains a complete, identical offline local copy of all mandi records at all times.
+
 

@@ -753,6 +753,68 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             }
             self._send_json(result)
 
+        elif path == '/api/sync/push':
+            operations = data.get('operations', [])
+            client_id = data.get('client_id', 'offline_device')
+            id_map = {}
+            processed_count = 0
+            for op in operations:
+                action = (op.get('action') or '').upper()
+                if action == 'CREATE':
+                    p = op.get('payload', {})
+                    temp_id = op.get('temp_id')
+                    res = self.db.record_direct_transaction(
+                        party_type=p.get('party_type', 'DEALER'),
+                        party_id=p.get('dealer_id') or p.get('party_id'),
+                        tx_date=p.get('transaction_date') or p.get('date') or today_str(),
+                        flower_id=p.get('flower_id'),
+                        quantity_input=p.get('quantity'),
+                        rate=p.get('rate'),
+                        payment_type=p.get('payment_type', 'CREDIT'),
+                        serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
+                        dealer_serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
+                        dealer_name=p.get('dealer_name'),
+                        flower_name=p.get('flower_name'),
+                        print_code=p.get('print_code'),
+                        apply_reduction=True,
+                        operator=p.get('operator', f"SYNC:{client_id}"),
+                    )
+                    if temp_id and res.get('transaction_id'):
+                        id_map[temp_id] = res['transaction_id']
+                    processed_count += 1
+                elif action == 'UPDATE':
+                    target_id = op.get('transaction_id')
+                    real_id = id_map.get(target_id, target_id)
+                    p = op.get('payload', {})
+                    self.db.update_transaction_entry(
+                        transaction_id=real_id,
+                        serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
+                        dealer_name=p.get('dealer_name'),
+                        dealer_id=p.get('dealer_id'),
+                        flower_name=p.get('flower_name'),
+                        print_code=p.get('print_code'),
+                        quantity=p.get('quantity'),
+                        rate=p.get('rate'),
+                        apply_reduction=True,
+                        operator=p.get('operator', f"SYNC:{client_id}"),
+                        reason=op.get('reason') or p.get('reason') or 'Offline update sync',
+                    )
+                    processed_count += 1
+                elif action == 'VOID':
+                    target_id = op.get('transaction_id')
+                    real_id = id_map.get(target_id, target_id)
+                    reason = op.get('reason') or 'Offline void sync'
+                    self.db.void_transaction(real_id, operator=f"SYNC:{client_id}", reason=reason)
+                    processed_count += 1
+            sync_info = self.db.get_sync_state()
+            self._send_json({
+                'success': True,
+                'synced_count': processed_count,
+                'id_map': id_map,
+                'version': sync_info['version'],
+                'active_transactions': sync_info['active_transactions'],
+            })
+
         elif path in ('/api/transactions/update', '/api/transactions/edit'):
             tx_id = data.get('transaction_id')
             if not tx_id:

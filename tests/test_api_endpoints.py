@@ -365,6 +365,76 @@ class TestAPIEndpoints(unittest.TestCase):
         status, f_check, _ = self._call_handler('GET', '/api/flowers?q=kakada')
         self.assertTrue(any(f['flower_name'] == 'Pink Kakada' for f in f_check))
 
+    def test_offline_batch_sync_push_and_zero_erasure(self):
+        """Verifies POST /api/sync/push allows offline clients to batch sync creates, updates, and voids."""
+        push_payload = {
+            'client_id': 'phone_counter_1',
+            'operations': [
+                {
+                    'action': 'CREATE',
+                    'temp_id': 'tx_offline_temp_999',
+                    'payload': {
+                        'dealer_name': 'MOHAN FLOWER TRADERS',
+                        'flower_name': 'Bangalore Rose',
+                        'transaction_date': '2026-11-21',
+                        'quantity': '45',  # 45kg gross -> 4kg less -> 41kg net
+                        'rate': 100.0,
+                        'serial_no': 15,
+                        'party_type': 'DEALER',
+                    }
+                }
+            ]
+        }
+        status, res, _ = self._call_handler('POST', '/api/sync/push', push_payload)
+        self.assertEqual(status, 200)
+        self.assertTrue(res['success'])
+        self.assertEqual(res['synced_count'], 1)
+        self.assertIn('tx_offline_temp_999', res['id_map'])
+        created_tx_id = res['id_map']['tx_offline_temp_999']
+        self.assertTrue(created_tx_id)
+
+        # 2. Push an offline update on the synced transaction
+        update_payload = {
+            'client_id': 'phone_counter_1',
+            'operations': [
+                {
+                    'action': 'UPDATE',
+                    'transaction_id': created_tx_id,
+                    'payload': {
+                        'quantity': '55',  # 55kg gross -> 5kg less -> 50kg net
+                        'rate': 120.0,
+                        'reason': 'Weight re-checked on weighbridge'
+                    }
+                }
+            ]
+        }
+        status, res_up, _ = self._call_handler('POST', '/api/sync/push', update_payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(res_up['synced_count'], 1)
+
+        # 3. Push an offline VOID on the transaction — under zero-erasure guarantee it must be marked CANCELLED
+        void_payload = {
+            'client_id': 'phone_counter_1',
+            'operations': [
+                {
+                    'action': 'VOID',
+                    'transaction_id': created_tx_id,
+                    'reason': 'Entered by mistake in offline mode'
+                }
+            ]
+        }
+        status, res_void, _ = self._call_handler('POST', '/api/sync/push', void_payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(res_void['synced_count'], 1)
+
+        # Verify the record still exists in SQLite (never erased) but marked CANCELLED
+        with self.db.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT bill_status FROM transactions WHERE transaction_id = ?", (created_tx_id,))
+            row = cur.fetchone()
+            self.assertIsNotNone(row)
+            self.assertEqual(row['bill_status'], 'CANCELLED')
+
 
 if __name__ == '__main__':
     unittest.main()

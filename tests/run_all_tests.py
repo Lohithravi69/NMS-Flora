@@ -31,6 +31,8 @@ def run_all_nms_flora_tests():
     from test_dispatch_pdf import TestDispatchPDFAndWhatsApp
     from test_device_deployment import TestDeviceDeployment
     from test_sync_state import TestMultiDeviceSyncState
+    from test_dealer_bill_persistence import TestDealerBillPersistence
+    from test_multi_device_concurrency import TestMultiDeviceConcurrency
 
     suite.addTests(loader.loadTestsFromTestCase(TestCalculationEngine))
     suite.addTests(loader.loadTestsFromTestCase(TestLotAllocation))
@@ -45,6 +47,8 @@ def run_all_nms_flora_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestDispatchPDFAndWhatsApp))
     suite.addTests(loader.loadTestsFromTestCase(TestDeviceDeployment))
     suite.addTests(loader.loadTestsFromTestCase(TestMultiDeviceSyncState))
+    suite.addTests(loader.loadTestsFromTestCase(TestDealerBillPersistence))
+    suite.addTests(loader.loadTestsFromTestCase(TestMultiDeviceConcurrency))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

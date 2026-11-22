@@ -1,7 +1,48 @@
 # NMS Flora
 
 > **Flower Transaction and Billing-Record Management System**  
-> Digitizing handwritten daily customer and dealer bill books while preserving owner-controlled changes and protected billing-cycle archives.
+> Digitizing handwritten daily customer and dealer bill books while preserving owner-controlled changes and protected billing-cycle archives.  
+> **100% Offline Capable · Multi-Device Real-Time Sync · Zero Data Loss**
+
+---
+
+## 📥 Download & Install for Any OS (Online & Offline Ready)
+
+Download the ready-to-run application package for your preferred operating system. NMS Flora runs fully **offline without internet** on local counters and automatically synchronizes across all devices in real-time when connected to Wi-Fi/LAN.
+
+| Platform | Download / Install Link | Quick Launch | Key Features |
+| :--- | :--- | :--- | :--- |
+| **🪟 Windows**<br>*(Win 10 / 11)* | [**⬇️ Download Windows Package (.zip)**](https://github.com/Lohithravi69/NMS-Flora/archive/refs/heads/main.zip) | Double-click [`Run_NMS_Flora.bat`](Run_NMS_Flora.bat) for Billing Counter<br>Double-click [`Run_Owner_App.bat`](Run_Owner_App.bat) for Owner Console | Dedicated Edge/Chrome desktop window, offline `localStorage` mirror, Brother DCP-T535DW print engine, optional standalone `.exe` |
+| **🐧 Linux**<br>*(Ubuntu, Debian, Mint)* | [**⬇️ Download Linux Package (.tar.gz / .zip)**](https://github.com/Lohithravi69/NMS-Flora/archive/refs/heads/main.zip) | Run `./scripts/install_desktop_icon.sh`<br>Run `./scripts/install_owner_desktop_icon.sh` | Mandi desktop icon, background `systemd` daemon (`./scripts/install_service.sh`), portable `.tar.gz` distribution |
+| **📱 Android**<br>*(Phones & Tablets)* | [**📲 1-Tap PWA Installation Guide**](#-android-app-installation-phone--tablet)<br>or build APK from [`android/`](android/) | Open `http://<SERVER_LAN_IP>:8080` in Chrome and tap **"Install App"** / **"Add to Home Screen"** | Full-screen app mode, offline Service Worker, mobile dealer card view, live WhatsApp cycle bill dispatch |
+
+### 🚀 Quick Start (Under 30 Seconds)
+```bash
+# 1. Clone or download the repository
+git clone https://github.com/Lohithravi69/NMS-Flora.git
+cd NMS-Flora
+
+# 2. Launch on Windows
+Run_NMS_Flora.bat        # Billing Counter
+Run_Owner_App.bat        # Owner Executive Console
+
+# 2. Launch on Linux / Mac
+./start_server.sh        # or: python3 src/web/app.py
+```
+
+---
+
+## ⚡ Online vs. Offline Operation
+
+| Feature | 📴 Offline Mode (0 Internet Required) | 🌐 Online Mode (Multi-Device Connected) |
+| :--- | :--- | :--- |
+| **Connectivity** | Completely standalone; runs on device without internet or Wi-Fi | Devices connect to host computer over Wi-Fi, Hotspot, or LAN |
+| **Billing CRUD** | Full Create, Read, Update, Void in `localStorage` with 0ms response | Instant write to SQLite database with WAL and journal sync |
+| **Calculations** | Pure JavaScript calculation: Whole 10-kg block reduction & bag weights | Backend calculation engine verifies math to 3 decimal places |
+| **Multi-Device** | Local queue records transactions as `⏳ Local (Offline)` | Real-time 1.5s sync pulse; changes instantly propagate to all devices |
+| **Printing** | 🔒 **PRINT LOCKED**: Gated by audit rules until synced to central DB | 🟢 **PRINT READY**: 2-bills-per-A4 Brother DCP slips & PDFs enabled |
+| **Data Safety** | Queued in local browser memory + fsynced append-only `journal.jsonl` | Dual persistence: SQLite WAL + `local_data/` + automatic backups |
+| **Reconnection** | Automatic batch push (`POST /api/sync/push`) upon network recovery | Instant silent refresh across other devices without interrupting active inputs |
 
 ---
 

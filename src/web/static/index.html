@@ -3708,20 +3708,31 @@
         document.getElementById('edit-modal-calc-amount').textContent = '₹0.00';
         return;
       }
-      try {
-        const res = await fetch('/api/calculate', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
-        });
-        const d = await res.json();
-        if (d.original_quantity !== undefined) {
-          document.getElementById('edit-modal-calc-gross').textContent = d.original_quantity.toFixed(1) + ' kg';
-          document.getElementById('edit-modal-calc-less').textContent = d.reduction_quantity.toFixed(1) + ' kg';
-          document.getElementById('edit-modal-calc-net').textContent = d.billable_quantity.toFixed(1) + ' kg';
-          document.getElementById('edit-modal-calc-amount').textContent = '₹' + d.amount.toFixed(2);
-        }
-      } catch (e) {}
+
+      // Fast instant offline local calculation first (0ms)
+      const localCalc = localCalculateLineItem(qty, rate);
+      document.getElementById('edit-modal-calc-gross').textContent = localCalc.original_quantity.toFixed(1) + ' kg';
+      document.getElementById('edit-modal-calc-less').textContent = localCalc.reduction_quantity.toFixed(1) + ' kg';
+      document.getElementById('edit-modal-calc-net').textContent = localCalc.billable_quantity.toFixed(1) + ' kg';
+      document.getElementById('edit-modal-calc-amount').textContent = '₹' + localCalc.amount.toFixed(2);
+
+      // If online, also verify against backend calculation engine
+      if (navigator.onLine && !isDeviceOffline) {
+        try {
+          const res = await fetch('/api/calculate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ quantity: qty, rate: rate, apply_reduction: true })
+          });
+          const d = await res.json();
+          if (d.original_quantity !== undefined) {
+            document.getElementById('edit-modal-calc-gross').textContent = d.original_quantity.toFixed(1) + ' kg';
+            document.getElementById('edit-modal-calc-less').textContent = d.reduction_quantity.toFixed(1) + ' kg';
+            document.getElementById('edit-modal-calc-net').textContent = d.billable_quantity.toFixed(1) + ' kg';
+            document.getElementById('edit-modal-calc-amount').textContent = '₹' + d.amount.toFixed(2);
+          }
+        } catch (e) {}
+      }
     }
 
     async function submitRowEdit(e) {

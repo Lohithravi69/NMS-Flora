@@ -335,12 +335,36 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 pass
             port = int(os.environ.get('PORT', 8080))
+            tunnel_url = os.environ.get('NMS_FLORA_TUNNEL_URL', '').strip()
+            if not tunnel_url:
+                local_dir = getattr(self.db, 'local_dir', 'local_data')
+                url_file = os.path.join(local_dir, 'tunnel_url.txt')
+                if os.path.isfile(url_file):
+                    try:
+                        with open(url_file, 'r', encoding='utf-8') as f:
+                            tunnel_url = f.read().strip()
+                    except Exception:
+                        pass
+            if not tunnel_url:
+                log_file = os.path.join(ROOT_DIR, 'backups', 'tunnel.log')
+                if os.path.isfile(log_file):
+                    try:
+                        import re
+                        with open(log_file, 'r', encoding='utf-8') as f:
+                            content = f.read()
+                            matches = re.findall(r'https://[-a-zA-Z0-9\.]*\.trycloudflare\.com', content)
+                            if matches:
+                                tunnel_url = matches[-1]
+                    except Exception:
+                        pass
+
             self._send_json({
                 'lan_ips': ips,
                 'port': port,
                 'urls': [f'http://{ip}:{port}' for ip in ips],
                 'local_url': f'http://localhost:{port}',
                 'hostname': socket.gethostname(),
+                'tunnel_url': tunnel_url,
             })
 
         elif path == '/api/system/qrcode':

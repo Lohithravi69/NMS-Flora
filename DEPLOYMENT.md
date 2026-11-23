@@ -191,4 +191,37 @@ When a device (phone, laptop, tablet) loses network connectivity in the mandi:
 - They immediately invoke `pullAuthoritativeDataToLocalStorage()`, pulling the new bills and saving them into *their own* local device storage (`localStorage`).
 - Every device maintains a complete, identical offline local copy of all mandi records at all times.
 
+---
+
+## 🌍 8. Option 2: 24/7 Remote & Night Access Setup (Cloudflare Tunnel & Tailscale)
+
+To access your mandi billing system **from home at night or while traveling over 4G/5G mobile data** without touching router port-forwarding:
+
+### A. Cloudflare Tunnel (Recommended — Free & Works on any Phone/Tablet)
+1. **Linux Server**:
+   ```bash
+   sudo ./scripts/setup_cloudflare_tunnel.sh
+   ```
+   - Automatically installs `cloudflared` and registers `nms-flora-tunnel.service` into systemd.
+   - Generates a secure, encrypted HTTPS URL (e.g. `https://xxxx.trycloudflare.com`).
+   - Runs 24/7 in the background alongside the main server.
+
+2. **Windows PC**:
+   - Double-click [`scripts/start_tunnel_windows.bat`](scripts/start_tunnel_windows.bat).
+
+3. **Connecting Devices at Night**:
+   - Tap **"📱 All Devices"** in the top bar header.
+   - Select **"🌍 24/7 Remote / Night Access (4G/5G)"**.
+   - Scan the QR code or copy the HTTPS link into your phone's browser.
+   - Any bill entered from home at night updates the central database in real time.
+
+### B. Tailscale Private Mesh VPN (Alternative)
+For a 100% private encrypted peer-to-peer connection:
+```bash
+sudo ./scripts/setup_tailscale.sh
+sudo tailscale up
+```
+Install Tailscale on your mobile devices and connect using `http://<machine-name>:8080`.
+
+
 

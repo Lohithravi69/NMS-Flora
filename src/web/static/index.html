@@ -1735,18 +1735,28 @@
           <span class="badge" style="background: #22c55e; color: white; font-weight: 700;">Zero Install Fee</span>
         </div>
 
+        <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
+          <span style="font-size: 0.78rem; font-weight: 700; color: #475569;">Access Mode:</span>
+          <button type="button" id="btn-net-mode-local" class="btn btn-sm" onclick="switchNetworkModalMode('LOCAL')" style="background: #16a34a; color: white; font-weight: 700; border: none; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
+            📶 Shop Wi-Fi (LAN)
+          </button>
+          <button type="button" id="btn-net-mode-tunnel" class="btn btn-sm btn-outline" onclick="switchNetworkModalMode('TUNNEL')" style="font-weight: 700; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
+            🌍 24/7 Remote / Night Access (4G/5G)
+          </button>
+        </div>
+
         <div style="display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem;">
           <div style="text-align: center; background: white; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 3px rgba(0,0,0,0.08);">
             <img id="device-modal-qr" src="/api/system/qrcode" alt="Scan to connect phone or tablet" style="width: 170px; height: 170px; display: block; margin: 0 auto;" />
             <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; margin-top: 4px;">📷 Point Camera to Scan</div>
           </div>
           <div style="flex: 1; min-width: 250px;">
-            <div style="font-size: 0.82rem; color: #1e293b; font-weight: 700; margin-bottom: 4px;">Local Wi-Fi Network URL:</div>
+            <div id="device-modal-label" style="font-size: 0.82rem; color: #1e293b; font-weight: 700; margin-bottom: 4px;">Local Wi-Fi Network URL:</div>
             <div style="display: flex; gap: 6px; align-items: center; margin-bottom: 8px;">
               <input type="text" id="device-modal-url" readonly style="font-family: var(--font-mono); font-size: 0.95rem; font-weight: 700; background: white; border: 1.5px solid #16a34a; padding: 6px 10px; border-radius: 4px; flex: 1; color: #15803d;" value="http://localhost:8080">
               <button type="button" class="btn btn-sm btn-primary" onclick="copyDeviceModalUrl()" style="font-weight: 700; white-space: nowrap;">📋 Copy</button>
             </div>
-            <div style="font-size: 0.8rem; color: #166534; line-height: 1.5;">
+            <div id="device-modal-help" style="font-size: 0.8rem; color: #166534; line-height: 1.5;">
               Connect your phone or tablet to the same shop Wi-Fi / Hotspot, then scan the QR code or type the URL above in Chrome or Safari.
             </div>
             <div id="pwa-modal-install-wrap" style="margin-top: 10px; display: none;">
@@ -6448,32 +6458,79 @@
     // ==========================================
     // 12. MULTI-DEVICE & DEPLOYMENT CONNECTIVITY
     // ==========================================
+    // 14. MULTI-DEVICE & 24/7 TUNNEL DEPLOYMENT
+    // ==========================================
+    let _cachedNetConfig = null;
+    let _activeModalNetMode = 'LOCAL';
+
+    function switchNetworkModalMode(mode) {
+      _activeModalNetMode = mode;
+      const btnLocal = document.getElementById('btn-net-mode-local');
+      const btnTunnel = document.getElementById('btn-net-mode-tunnel');
+      const urlInput = document.getElementById('device-modal-url');
+      const qrImg = document.getElementById('device-modal-qr');
+      const label = document.getElementById('device-modal-label');
+      const help = document.getElementById('device-modal-help');
+
+      const net = _cachedNetConfig || {};
+      let localUrl = window.location.origin;
+      if (net.urls && net.urls.length > 0) localUrl = net.urls[0];
+      const tunnelUrl = net.tunnel_url || '';
+
+      if (mode === 'TUNNEL') {
+        if (btnLocal) { btnLocal.className = 'btn btn-sm btn-outline'; btnLocal.style.background = ''; btnLocal.style.color = ''; }
+        if (btnTunnel) { btnTunnel.className = 'btn btn-sm'; btnTunnel.style.background = '#0284c7'; btnTunnel.style.color = 'white'; }
+
+        if (label) label.textContent = '🌍 24/7 Remote Access URL (Anywhere on 4G/5G / Night):';
+        if (tunnelUrl) {
+          if (urlInput) {
+            urlInput.value = tunnelUrl;
+            urlInput.style.borderColor = '#0284c7';
+            urlInput.style.color = '#0369a1';
+          }
+          if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(tunnelUrl)}&t=${Date.now()}`;
+          if (help) help.innerHTML = '🟢 <strong>24/7 Remote Tunnel Active!</strong> Open this link from home or on mobile data at night. All changes sync in real-time.';
+        } else {
+          if (urlInput) {
+            urlInput.value = 'Run: sudo ./scripts/setup_cloudflare_tunnel.sh';
+            urlInput.style.borderColor = '#ea580c';
+            urlInput.style.color = '#c2410c';
+          }
+          if (help) help.innerHTML = '⚠️ <strong>Cloudflare Tunnel not started yet.</strong><br/>To enable 24/7 night access, run: <code>sudo ./scripts/setup_cloudflare_tunnel.sh</code> in terminal.';
+        }
+      } else {
+        if (btnLocal) { btnLocal.className = 'btn btn-sm'; btnLocal.style.background = '#16a34a'; btnLocal.style.color = 'white'; }
+        if (btnTunnel) { btnTunnel.className = 'btn btn-sm btn-outline'; btnTunnel.style.background = ''; btnTunnel.style.color = ''; }
+
+        if (label) label.textContent = '📶 Local Shop Wi-Fi URL:';
+        if (urlInput) {
+          urlInput.value = localUrl;
+          urlInput.style.borderColor = '#16a34a';
+          urlInput.style.color = '#15803d';
+        }
+        if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(localUrl)}&t=${Date.now()}`;
+        if (help) help.textContent = 'Connect phone or tablet to the same Mandi Wi-Fi / Hotspot, then scan the QR code or open the URL in browser.';
+      }
+    }
+
     async function openConnectDeviceModal() {
       const modal = document.getElementById('modal-connect-devices');
       if (!modal) return;
       modal.classList.add('active');
 
-      const urlInput = document.getElementById('device-modal-url');
-      const qrImg = document.getElementById('device-modal-qr');
       const pwaWrap = document.getElementById('pwa-modal-install-wrap');
-
       if (deferredPwaPrompt && pwaWrap) {
         pwaWrap.style.display = 'block';
       }
 
       try {
-        const res = await fetch('/api/system/network');
-        const net = await res.json();
-        let targetUrl = window.location.origin;
-        if (net && net.urls && net.urls.length > 0) {
-          targetUrl = net.urls[0];
-        }
-        if (urlInput) urlInput.value = targetUrl;
-        if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(targetUrl)}&t=${Date.now()}`;
+        const res = await fetch(`/api/system/network?_t=${Date.now()}`, { cache: 'no-store' });
+        _cachedNetConfig = await res.json();
       } catch (e) {
-        if (urlInput) urlInput.value = window.location.origin;
-        if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(window.location.origin)}`;
+        _cachedNetConfig = { urls: [window.location.origin], local_url: window.location.origin };
       }
+
+      switchNetworkModalMode(_activeModalNetMode || 'LOCAL');
     }
 
     function closeConnectDeviceModal() {

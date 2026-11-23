@@ -48,7 +48,12 @@ DB_FILE = os.environ.get(
     'NMS_FLORA_DB',
     os.path.abspath(os.path.join(os.path.dirname(__file__), '../../nms_flora.db')),
 )
-STATIC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), 'static'))
+if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
+    STATIC_DIR = os.path.join(sys._MEIPASS, 'web', 'static')
+    if not os.path.exists(STATIC_DIR):
+        STATIC_DIR = os.path.join(sys._MEIPASS, 'static')
+else:
+    STATIC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), 'static'))
 ARCHIVE_DIR = os.environ.get(
     'NMS_FLORA_ARCHIVE',
     os.path.abspath(os.path.join(os.path.dirname(__file__), '../../archive')),

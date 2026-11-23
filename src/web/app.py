@@ -768,21 +768,70 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 if action == 'CREATE':
                     p = op.get('payload', {})
                     temp_id = op.get('temp_id')
+                    tx_date = p.get('transaction_date') or p.get('date') or today_str()
+                    d_name = (p.get('dealer_name') or '').strip().upper()
+                    f_name = (p.get('flower_name') or '').strip()
+                    sl_val = p.get('serial_no') or p.get('dealer_serial_no')
+
+                    # Check whether this data is already stored in the DB:
+                    existing_id = None
+                    with self.db.get_connection() as conn:
+                        cursor = conn.cursor()
+                        # 1. Check if audit events already recorded this offline_id
+                        if temp_id:
+                            cursor.execute(
+                                "SELECT entity_id FROM audit_events WHERE actor LIKE ? OR details LIKE ? LIMIT 1",
+                                (f"%offline_id:{temp_id}%", f"%offline_id:{temp_id}%")
+                            )
+                            found = cursor.fetchone()
+                            if found:
+                                existing_id = found[0]
+
+                        # 2. Check if a bill matching this date, dealer, serial, flower already exists
+                        if not existing_id and d_name and f_name and sl_val:
+                            try:
+                                sl_int = int(sl_val)
+                                cursor.execute("""
+                                    SELECT t.transaction_id
+                                    FROM transactions t
+                                    JOIN transaction_lines tl ON t.transaction_id = tl.transaction_id
+                                    WHERE t.transaction_date = ?
+                                      AND UPPER(t.party_name_snapshot) = ?
+                                      AND t.dealer_serial_no = ?
+                                      AND tl.flower_name_snapshot = ?
+                                      AND t.bill_status != 'CANCELLED'
+                                    LIMIT 1
+                                """, (tx_date, d_name, sl_int, f_name))
+                                found_match = cursor.fetchone()
+                                if found_match:
+                                    existing_id = found_match[0]
+                            except (ValueError, TypeError):
+                                pass
+
+                    if existing_id:
+                        # DATA ALREADY STORED: map id and skip creating duplicate
+                        if temp_id:
+                            id_map[temp_id] = existing_id
+                        processed_count += 1
+                        continue
+
+                    # DATA NOT STORED YET: write in database
+                    op_tag = f"SYNC:{client_id} offline_id:{temp_id}" if temp_id else f"SYNC:{client_id}"
                     res = self.db.record_direct_transaction(
                         party_type=p.get('party_type', 'DEALER'),
                         party_id=p.get('dealer_id') or p.get('party_id'),
-                        tx_date=p.get('transaction_date') or p.get('date') or today_str(),
+                        tx_date=tx_date,
                         flower_id=p.get('flower_id'),
                         quantity_input=p.get('quantity'),
                         rate=p.get('rate'),
                         payment_type=p.get('payment_type', 'CREDIT'),
-                        serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
-                        dealer_serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
+                        serial_no=sl_val,
+                        dealer_serial_no=sl_val,
                         dealer_name=p.get('dealer_name'),
                         flower_name=p.get('flower_name'),
                         print_code=p.get('print_code'),
                         apply_reduction=True,
-                        operator=p.get('operator', f"SYNC:{client_id}"),
+                        operator=op_tag,
                     )
                     if temp_id and res.get('transaction_id'):
                         id_map[temp_id] = res['transaction_id']

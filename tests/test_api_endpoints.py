@@ -435,6 +435,27 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertIsNotNone(row)
             self.assertEqual(row['bill_status'], 'CANCELLED')
 
+        # 4. Verify idempotent retry: pushing an already stored offline item does NOT write duplicate
+        dup_payload = {
+            'client_id': 'phone_counter_1',
+            'operations': [
+                {
+                    'action': 'CREATE',
+                    'temp_id': 'tx_offline_temp_999',
+                    'payload': push_payload['operations'][0]['payload']
+                }
+            ]
+        }
+        status_dup, res_dup, _ = self._call_handler('POST', '/api/sync/push', dup_payload)
+        self.assertEqual(status_dup, 200)
+        self.assertEqual(res_dup['id_map']['tx_offline_temp_999'], created_tx_id)
+
+        # Confirm count in database is still exactly 1 transaction
+        with self.db.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM transactions WHERE party_name_snapshot = 'MOHAN FLOWER TRADERS'")
+            self.assertEqual(cur.fetchone()[0], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

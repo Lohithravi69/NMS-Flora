@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: nms-flora
+    runtime: python
+    buildCommand: ""
+    startCommand: "python src/web/app.py"
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: NMS_FLORA_TZ
+        value: Asia/Kolkata
+    disk:
+      name: nms-flora-data
+      mountPath: /data
+      sizeGB: 1

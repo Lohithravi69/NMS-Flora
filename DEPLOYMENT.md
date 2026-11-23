@@ -28,7 +28,18 @@ The **Owner Console** provides business proprietors with complete executive cont
 
 ## 🪟 1. Windows App Deployment
 
-### Option A: Direct 1-Click Launcher (Recommended for Mandi Counters)
+### Option 0: Turnkey Auto-Start on Windows Boot (Recommended for Counter PC)
+Run the auto-start installer once:
+```cmd
+scripts\setup_windows_autostart.bat
+```
+This automatically:
+- Installs a silent background launcher into your Windows Startup folder.
+- **The Mandi Server starts automatically whenever the Windows computer boots up** (completely hidden, zero command windows).
+- Creates Desktop icons for **"NMS Flora - Billing Counter"** and **"NMS Flora - Owner Console"**.
+- To disable auto-start anytime, run `scripts\remove_windows_autostart.bat`.
+
+### Option A: Direct 1-Click Launcher (Mandi Counters)
 1. Double-click [`Run_NMS_Flora.bat`](Run_NMS_Flora.bat) in the project root.
 2. The launcher automatically:
    - Detects the Python 3 runtime.
@@ -180,8 +191,11 @@ When a device (phone, laptop, tablet) loses network connectivity in the mandi:
   3. The local client version exactly matches the database version.
 - If these conditions are not met, all print triggers (`printActiveCycleBills`, `printAllDealersCycle`, `printAllFromSections`, `printSingleDealer`, and `window.print()`) are **strictly blocked**, displaying a prominent warning modal and visual lock banner (`🔒 Print Locked`).
 
-### C. Automatic Database Sync on Reconnection
-- When the device comes back online (via `window.addEventListener('online')` or during the 2.5s sync pulse), `syncOfflineQueueWithDatabase()` automatically pushes all queued operations to `POST /api/sync/push`.
+### C. Automatic Database Sync on Reconnection (Deduplication Guard)
+- When the device comes back online (via `window.addEventListener('online')` or during the 1.5s sync pulse), `syncOfflineQueueWithDatabase()` automatically pushes all queued operations to `POST /api/sync/push`.
+- **Pre-Storage Verification (Deduplication Guard)**: Before writing, the server checks if the record was already stored in the database (via offline ID audit tag or matching date/dealer/flower/quantity/rate/serial signature).
+  - **If already stored**: maps the existing transaction ID and skips creating a duplicate.
+  - **If not stored**: writes the new transaction directly to the SQLite database.
 - The central server records transactions, updates, and voids inside atomic database transactions, logs audit events, increments the global audit version, and returns the real transaction IDs.
 - The client receives the response, clears the offline queue, and unlocks printing (`🟢 Print Ready`).
 

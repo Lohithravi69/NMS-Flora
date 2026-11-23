@@ -742,6 +742,10 @@
           <span id="server-time-badge" style="background: #fefce8; color: #854d0e; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 600;">
             🕒 Server time: connecting…
           </span>
+          <span id="cloud-server-badge" style="background: #f0fdf4; color: #15803d; border: 1.5px solid #86efac; padding: 1px 7px; border-radius: 4px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" onclick="openCloudServerModal()" title="Cloud / Server Connection. Click to configure cloud endpoint.">
+            <span id="cloud-dot" style="display: inline-block; width: 7px; height: 7px; background: #16a34a; border-radius: 50%; box-shadow: 0 0 5px #16a34a;"></span>
+            <span id="cloud-server-text">🌐 Cloud: Connected</span>
+          </span>
           <span id="multi-device-sync-badge" style="background: #ecfdf5; color: #047857; border: 1.5px solid #10b981; padding: 1px 7px; border-radius: 4px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;" onclick="forceSyncAllDevicesNow()" title="Real-time multi-device sync active. Click to refresh now.">
             <span id="sync-dot" style="display: inline-block; width: 7px; height: 7px; background: #10b981; border-radius: 50%; box-shadow: 0 0 5px #10b981;"></span>
             <span id="sync-text">🟢 All Devices In Sync</span>
@@ -1824,12 +1828,128 @@
     </div>
   </div>
 
+  <!-- CLOUD / SERVER CONNECTION CONFIG MODAL -->
+  <div class="modal" id="modal-cloud-server">
+    <div class="modal-content" style="max-width: 540px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="color: #047857; font-size: 1.15rem; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+          <span>🌐</span> Cloud / Mandi Server Connection
+        </h3>
+        <button type="button" class="btn btn-sm btn-outline" onclick="closeCloudServerModal()">✕</button>
+      </div>
+      <p style="font-size: 0.85rem; color: #475569; margin-bottom: 1rem; line-height: 1.45;">
+        Connect this device to the central Mandi Cloud Server or Counter PC. Once connected, all devices see live bills and updates automatically. If server goes offline, data is safely processed and saved locally in this device, and synced automatically when reconnected!
+      </p>
+      <div style="margin-bottom: 1.15rem;">
+        <label style="display: block; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.35rem; color: #0f172a;">Server / Cloud URL:</label>
+        <input type="text" id="cloud-server-url-input" class="form-control mono" placeholder="e.g. https://your-mandi.trycloudflare.com or http://192.168.1.100:8080" style="width: 100%; padding: 0.5rem; font-size: 0.9rem;">
+        <span style="font-size: 0.75rem; color: #64748b; display: block; margin-top: 4px;">Leave empty to connect to current host origin automatically.</span>
+      </div>
+      <div id="cloud-server-test-result" style="font-size: 0.85rem; padding: 0.6rem; border-radius: 6px; margin-bottom: 1.15rem; display: none;"></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+        <button type="button" class="btn btn-outline" onclick="testCloudServerConnection()" style="font-weight: 700;">⚡ Test Connection</button>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" class="btn btn-outline" onclick="closeCloudServerModal()">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="saveCloudServerUrl()" style="font-weight: 700;">💾 Save & Connect</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- PRINT ONLY TEMPLATE (Standard A4 2-Dealer Split with Print Code Letters) -->
   <div id="print-area">
     <div id="print-sheet-content"></div>
   </div>
 
   <script>
+    // ==========================================
+    // 0. CLOUD / MANDI SERVER CONNECTION ENGINE
+    // ==========================================
+    const CLOUD_SERVER_URL_KEY = 'nms_cloud_server_url_v1';
+
+    function getEffectiveServerUrl() {
+      try {
+        const custom = localStorage.getItem(CLOUD_SERVER_URL_KEY);
+        if (custom && custom.trim()) {
+          return custom.trim().replace(/\/+$/, '');
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    // Global fetch interceptor: automatically prefixes custom cloud/remote server URL if configured
+    (function() {
+      const originalFetch = window.fetch;
+      window.fetch = function(resource, init) {
+        if (typeof resource === 'string' && resource.startsWith('/api/')) {
+          const customBase = getEffectiveServerUrl();
+          if (customBase) {
+            resource = customBase + resource;
+          }
+        }
+        return originalFetch.call(this, resource, init);
+      };
+    })();
+
+    function openCloudServerModal() {
+      const inp = document.getElementById('cloud-server-url-input');
+      if (inp) inp.value = getEffectiveServerUrl();
+      const resBox = document.getElementById('cloud-server-test-result');
+      if (resBox) resBox.style.display = 'none';
+      const m = document.getElementById('modal-cloud-server');
+      if (m) m.classList.add('active');
+    }
+
+    function closeCloudServerModal() {
+      const m = document.getElementById('modal-cloud-server');
+      if (m) m.classList.remove('active');
+    }
+
+    async function testCloudServerConnection() {
+      const inp = document.getElementById('cloud-server-url-input');
+      const targetBase = inp ? inp.value.trim().replace(/\/+$/, '') : '';
+      const url = `${targetBase}/api/time?_t=${Date.now()}`;
+      const resBox = document.getElementById('cloud-server-test-result');
+      if (!resBox) return;
+      resBox.style.display = 'block';
+      resBox.style.background = '#f8fafc';
+      resBox.style.border = '1px solid #cbd5e1';
+      resBox.style.color = '#334155';
+      resBox.textContent = '⏳ Testing connection to server...';
+
+      const t0 = Date.now();
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const ms = Date.now() - t0;
+        resBox.style.background = '#f0fdf4';
+        resBox.style.borderColor = '#86efac';
+        resBox.style.color = '#15803d';
+        resBox.innerHTML = `✅ <strong>Connected!</strong> Latency: ${ms}ms &bull; Server Time (IST): <code>${esc(data.formatted || data.time)}</code>`;
+      } catch (err) {
+        resBox.style.background = '#fef2f2';
+        resBox.style.borderColor = '#fca5a5';
+        resBox.style.color = '#b91c1c';
+        resBox.innerHTML = `❌ <strong>Connection Failed:</strong> ${esc(err.message)}<br><small>Please verify server is running and the URL is accessible.</small>`;
+      }
+    }
+
+    function saveCloudServerUrl() {
+      const inp = document.getElementById('cloud-server-url-input');
+      const newUrl = inp ? inp.value.trim().replace(/\/+$/, '') : '';
+      try {
+        if (newUrl) {
+          localStorage.setItem(CLOUD_SERVER_URL_KEY, newUrl);
+        } else {
+          localStorage.removeItem(CLOUD_SERVER_URL_KEY);
+        }
+      } catch (e) {}
+      closeCloudServerModal();
+      checkMultiDeviceSync(true);
+      alert(newUrl ? `🌐 Connected to Cloud Server: ${newUrl}` : '🏢 Connected to Default Host Server');
+    }
+
     let dealerList = [];
     let flowerList = [];
     let activeTxCache = {};
@@ -2315,6 +2435,17 @@
         }
 
         const isInitial = (_lastSyncVersion === 0);
+        const cloudBadge = document.getElementById('cloud-server-badge');
+        const cloudDot = document.getElementById('cloud-dot');
+        const cloudText = document.getElementById('cloud-server-text');
+        const isCustomCloud = !!getEffectiveServerUrl();
+        if (cloudBadge && cloudText) {
+          cloudBadge.style.background = '#f0fdf4';
+          cloudBadge.style.borderColor = '#86efac';
+          cloudBadge.style.color = '#15803d';
+          if (cloudDot) { cloudDot.style.background = '#16a34a'; cloudDot.style.boxShadow = '0 0 5px #16a34a'; }
+          cloudText.textContent = isCustomCloud ? '🌐 Cloud: Connected' : '🏢 Server: Connected';
+        }
         if (isInitial || state.version !== _lastSyncVersion || force) {
           _isSyncInProgress = true;
           _lastSyncVersion = state.version;
@@ -2341,6 +2472,16 @@
         }
       } catch (err) {
         isDeviceOffline = true;
+        const cloudBadge = document.getElementById('cloud-server-badge');
+        const cloudDot = document.getElementById('cloud-dot');
+        const cloudText = document.getElementById('cloud-server-text');
+        if (cloudBadge && cloudText) {
+          cloudBadge.style.background = '#fef2f2';
+          cloudBadge.style.borderColor = '#fca5a5';
+          cloudBadge.style.color = '#b91c1c';
+          if (cloudDot) { cloudDot.style.background = '#dc2626'; cloudDot.style.boxShadow = 'none'; }
+          cloudText.textContent = '⚠️ Server Offline (Local)';
+        }
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
         const text = document.getElementById('sync-text');

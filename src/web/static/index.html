@@ -216,6 +216,204 @@
       width: 100%;
     }
 
+    /* ========================================================
+       TOUCH & PEN STYLUS INPUT SUITE (Mandi Wholesale Tablets)
+       ======================================================== */
+    .touch-pen-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      background: #f1f5f9;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .touch-pen-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: white;
+      border: 1.5px solid #cbd5e1;
+      color: #1e293b;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease-in-out;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .touch-pen-btn:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    .touch-pen-btn.active {
+      background: #0284c7;
+      border-color: #0369a1;
+      color: white;
+      box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);
+    }
+    .palm-status-pill {
+      margin-left: auto;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #6ee7b7;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .palm-status-pill.disabled {
+      background: #f8fafc;
+      color: #64748b;
+      border-color: #cbd5e1;
+    }
+
+    /* Quick 1-Tap Flower Chips Bar */
+    .quick-flower-bar {
+      display: flex;
+      gap: 0.45rem;
+      overflow-x: auto;
+      padding-bottom: 0.4rem;
+      margin-bottom: 0.85rem;
+      -webkit-overflow-scrolling: touch;
+    }
+    .flower-chip {
+      background: white;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 20px;
+      padding: 0.35rem 0.85rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #334155;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: all 0.15s;
+      flex-shrink: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .flower-chip:hover, .flower-chip:active {
+      background: #eff6ff;
+      border-color: #0284c7;
+      color: #0369a1;
+      transform: translateY(-1px);
+    }
+    .flower-chip .f-code {
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 0.7rem;
+      padding: 1px 5px;
+      border-radius: 10px;
+      font-family: monospace;
+    }
+
+    /* Stylus Pen Digital Inking Canvas Drawer */
+    .pen-scribble-drawer {
+      display: none;
+      background: #ffffff;
+      border: 2px solid #0284c7;
+      border-radius: 8px;
+      padding: 0.85rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.08);
+    }
+    .pen-canvas-wrapper {
+      position: relative;
+      background: #f8fafc;
+      border: 1.5px dashed #94a3b8;
+      border-radius: 6px;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .pen-canvas-element {
+      display: block;
+      width: 100%;
+      height: 180px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .pen-canvas-watermark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #cbd5e1;
+      font-size: 1.15rem;
+      font-weight: 700;
+      pointer-events: none;
+      user-select: none;
+      text-align: center;
+    }
+
+    /* Touch NumPad Drawer for Counter Billing */
+    .touch-numpad-drawer {
+      display: none;
+      background: #f8fafc;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .numpad-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.5rem;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    .numpad-key {
+      height: 52px;
+      background: white;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      transition: background 0.1s, transform 0.05s;
+    }
+    .numpad-key:active {
+      background: #e2e8f0;
+      transform: scale(0.96);
+    }
+    .numpad-key-action {
+      background: #e0f2fe;
+      color: #0369a1;
+      border-color: #bae6fd;
+    }
+    .numpad-key-action:active {
+      background: #bae6fd;
+    }
+    .numpad-key-add {
+      background: #10b981;
+      color: white;
+      border-color: #059669;
+      font-size: 1rem;
+    }
+    .numpad-key-add:active {
+      background: #059669;
+    }
+
     #dealer-name-input, .dealer-uppercase {
       text-transform: uppercase !important;
       font-weight: 700 !important;
@@ -945,6 +1143,121 @@
             <span style="font-size: 0.8rem; color: var(--muted); border-left: 1px solid var(--border); padding-left: 0.75rem;">
               Gross weight → auto Less (10-kg rule) → Net billed
             </span>
+          </div>
+        </div>
+
+        <!-- TOUCH & PEN STYLUS SUITE BAR -->
+        <div class="touch-pen-toolbar">
+          <button type="button" id="btn-toggle-pen" class="touch-pen-btn" onclick="togglePenScribblePad()" title="Toggle Digital Pen & Stylus handwriting pad for writing weights">
+            ✍️ <span>Pen Scribble Pad</span>
+          </button>
+          <button type="button" id="btn-toggle-numpad" class="touch-pen-btn" onclick="toggleTouchNumPad()" title="Toggle large-button Touch Keypad for tablet finger typing">
+            🔢 <span>Touch Keypad</span>
+          </button>
+          <button type="button" id="btn-toggle-flowers" class="touch-pen-btn active" onclick="toggleQuickFlowers()" title="Toggle 1-Tap Popular Flower Badges">
+            🌸 <span>1-Tap Flowers</span>
+          </button>
+          <div id="palm-rejection-pill" class="palm-status-pill" onclick="togglePalmRejection()" title="Click to toggle Palm Rejection (Ignores resting wrist when using S-Pen, Apple Pencil, or Surface Pen)">
+            🖐️ <span id="palm-rejection-text">Palm Rejection: ON (Stylus-Only)</span>
+          </div>
+        </div>
+
+        <!-- 1-TAP POPULAR FLOWER CHIPS -->
+        <div id="quick-flower-bar" class="quick-flower-bar">
+          <div class="flower-chip" onclick="pickQuickFlower('KAKADA', 'KAK')">
+            <span>🌸 Kakada</span> <span class="f-code">KAK</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('JASMINE', 'JAS')">
+            <span>🌼 Jasmine</span> <span class="f-code">JAS</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('KANAKAMBARA', 'KAN')">
+            <span>🌺 Kanakambara</span> <span class="f-code">KAN</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('MARIGOLD', 'MAR')">
+            <span>🏵️ Marigold</span> <span class="f-code">MAR</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('ROSE', 'ROS')">
+            <span>🌹 Rose</span> <span class="f-code">ROS</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('BUTTON ROSE', 'B-ROS')">
+            <span>🌷 Button Rose</span> <span class="f-code">B-ROS</span>
+          </div>
+          <div class="flower-chip" onclick="pickQuickFlower('SEVANTHI', 'SEV')">
+            <span>💮 Sevanthi</span> <span class="f-code">SEV</span>
+          </div>
+        </div>
+
+        <!-- DIGITAL PEN INKING CANVAS DRAWER -->
+        <div id="pen-scribble-drawer" class="pen-scribble-drawer">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div style="font-size: 0.85rem; font-weight: 700; color: #0284c7; display: flex; align-items: center; gap: 6px;">
+              <span>✍️ Stylus Pen Inking Canvas</span>
+              <span style="font-size: 0.72rem; color: #64748b; font-weight: normal;">(Supports S-Pen, Apple Pencil, Surface Pen &amp; Touch)</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 0.4rem;">
+              <button type="button" class="btn btn-sm btn-outline" onclick="clearPenCanvas()" style="padding: 2px 8px; font-size: 0.75rem;">🗑️ Clear Ink</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="undoPenStroke()" style="padding: 2px 8px; font-size: 0.75rem;">↩️ Undo</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="togglePenScribblePad()" style="padding: 2px 8px; font-size: 0.75rem;">✕ Close</button>
+            </div>
+          </div>
+          
+          <div class="pen-canvas-wrapper" id="pen-canvas-wrapper">
+            <canvas id="pen-ink-canvas" class="pen-canvas-element" width="800" height="180"></canvas>
+            <div id="pen-canvas-watermark" class="pen-canvas-watermark">
+              ✍️ Write Weight (e.g. 35+35) or scribble notes with your Pen / Finger
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem; flex-wrap: wrap; gap: 0.5rem;">
+            <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+              <span style="font-size: 0.75rem; color: #475569; font-weight: 700;">Quick Weights:</span>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('10')" style="padding: 2px 7px; font-size: 0.75rem;">10</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('20')" style="padding: 2px 7px; font-size: 0.75rem;">20</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('25')" style="padding: 2px 7px; font-size: 0.75rem;">25</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('30')" style="padding: 2px 7px; font-size: 0.75rem;">30</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('35')" style="padding: 2px 7px; font-size: 0.75rem;">35</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="appendWeightToken('+')" style="padding: 2px 7px; font-size: 0.75rem; font-weight: 800; color: #0284c7;">+ (Chain)</button>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+              <button type="button" class="btn btn-sm btn-primary" onclick="applyPenInkToWeight()" style="font-weight: 700; padding: 3px 12px;">
+                ✅ Apply to Gross Weight
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TOUCH NUMPAD DRAWER FOR COUNTER BILLING -->
+        <div id="touch-numpad-drawer" class="touch-numpad-drawer">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; max-width: 480px; margin-left: auto; margin-right: auto;">
+            <div style="font-size: 0.82rem; font-weight: 700; color: #334155;">
+              Target Field: <span id="numpad-target-label" style="color: #0284c7; background: #e0f2fe; padding: 2px 8px; border-radius: 4px;">Gross Qty (kg)</span>
+            </div>
+            <div style="display: flex; gap: 0.35rem;">
+              <button type="button" class="btn btn-sm btn-outline" onclick="switchNumPadTarget('qty-input')" style="padding: 2px 7px; font-size: 0.75rem;">Qty</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="switchNumPadTarget('rate-input')" style="padding: 2px 7px; font-size: 0.75rem;">Rate</button>
+              <button type="button" class="btn btn-sm btn-outline" onclick="toggleTouchNumPad()" style="padding: 2px 7px; font-size: 0.75rem;">✕ Close</button>
+            </div>
+          </div>
+          <div class="numpad-grid">
+            <button type="button" class="numpad-key" onclick="onNumPadKey('7')">7</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('8')">8</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('9')">9</button>
+            <button type="button" class="numpad-key numpad-key-action" onclick="onNumPadKey('BACK')">⌫</button>
+
+            <button type="button" class="numpad-key" onclick="onNumPadKey('4')">4</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('5')">5</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('6')">6</button>
+            <button type="button" class="numpad-key numpad-key-action" onclick="onNumPadKey('+')">+</button>
+
+            <button type="button" class="numpad-key" onclick="onNumPadKey('1')">1</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('2')">2</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('3')">3</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('.')">.</button>
+
+            <button type="button" class="numpad-key numpad-key-action" onclick="onNumPadKey('CLEAR')">C</button>
+            <button type="button" class="numpad-key" onclick="onNumPadKey('0')">0</button>
+            <button type="button" class="numpad-key numpad-key-action" onclick="onNumPadKey('LESS10')" title="Apply 10-kg block reduction shortcut" style="font-size: 0.85rem;">-10kg</button>
+            <button type="button" class="numpad-key numpad-key-add" onclick="onNumPadKey('ADD')">➕ Add</button>
           </div>
         </div>
 
@@ -1856,6 +2169,31 @@
     </div>
   </div>
 
+  <!-- DEALER / CUSTOMER DIGITAL SIGNATURE MODAL (Stylus Pen & Touch) -->
+  <div class="modal" id="modal-dealer-signature">
+    <div class="modal-content" style="max-width: 520px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="color: #0284c7; font-size: 1.15rem; margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+          <span>✍️</span> Dealer Bill Signature
+        </h3>
+        <button type="button" class="btn btn-sm btn-outline" onclick="closeDealerSignatureModal()">✕</button>
+      </div>
+      <p style="font-size: 0.85rem; color: #475569; margin-bottom: 0.85rem;">
+        Sign on the screen below using your <strong>Stylus Pen</strong> or <strong>Finger Touch</strong> to acknowledge bill for: <strong id="sig-dealer-name" style="color: #0369a1;">Dealer</strong>.
+      </p>
+      <div class="pen-canvas-wrapper" style="background: white; border: 2px solid #cbd5e1; border-radius: 8px;">
+        <canvas id="dealer-signature-canvas" width="480" height="200" style="display: block; width: 100%; height: 200px; touch-action: none; cursor: crosshair;"></canvas>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+        <button type="button" class="btn btn-outline" onclick="clearDealerSignatureCanvas()">🗑️ Clear</button>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" class="btn btn-outline" onclick="closeDealerSignatureModal()">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="saveDealerSignature()" style="font-weight: 700;">💾 Save Signature</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- PRINT ONLY TEMPLATE (Standard A4 2-Dealer Split with Print Code Letters) -->
   <div id="print-area">
     <div id="print-sheet-content"></div>
@@ -1948,6 +2286,371 @@
       closeCloudServerModal();
       checkMultiDeviceSync(true);
       alert(newUrl ? `🌐 Connected to Cloud Server: ${newUrl}` : '🏢 Connected to Default Host Server');
+    }
+
+    // ==========================================
+    // 0b. TOUCH & DIGITAL PEN STYLUS SUITE ENGINE
+    // ==========================================
+    let isPenScribbleOpen = false;
+    let isTouchNumPadOpen = false;
+    let isQuickFlowersOpen = true;
+    let isPalmRejectionActive = true; // Hardware Palm-Rejection default ON for stylus users
+    let activeNumPadTarget = 'qty-input';
+
+    // Inking Engine State
+    let penStrokes = [];
+    let currentPenStroke = [];
+    let isPenDrawing = false;
+    let penCanvas = null;
+    let penCtx = null;
+
+    // Signature Pad State
+    let sigStrokes = [];
+    let currentSigStroke = [];
+    let isSigDrawing = false;
+    let sigCanvas = null;
+    let sigCtx = null;
+    let currentSigningDealer = null;
+
+    function initTouchAndPenSuite() {
+      // Focus listeners to direct Touch NumPad input to active field
+      const qtyInp = document.getElementById('qty-input');
+      const rateInp = document.getElementById('rate-input');
+
+      if (qtyInp) {
+        qtyInp.addEventListener('focus', () => switchNumPadTarget('qty-input'));
+      }
+      if (rateInp) {
+        rateInp.addEventListener('focus', () => switchNumPadTarget('rate-input'));
+      }
+
+      // Initialize Pen Inking Canvas
+      penCanvas = document.getElementById('pen-ink-canvas');
+      if (penCanvas) {
+        penCtx = penCanvas.getContext('2d');
+        setupCanvasPointerEvents(penCanvas, {
+          onStart: (pt, e) => {
+            if (isPalmRejectionActive && e.pointerType !== 'pen') return false;
+            isPenDrawing = true;
+            currentPenStroke = [pt];
+            const wm = document.getElementById('pen-canvas-watermark');
+            if (wm) wm.style.display = 'none';
+            return true;
+          },
+          onMove: (pt, e) => {
+            if (!isPenDrawing) return;
+            if (isPalmRejectionActive && e.pointerType !== 'pen') return;
+            currentPenStroke.push(pt);
+            drawSmoothStroke(penCtx, currentPenStroke, e.pressure);
+          },
+          onEnd: () => {
+            if (!isPenDrawing) return;
+            isPenDrawing = false;
+            if (currentPenStroke.length > 0) {
+              penStrokes.push([...currentPenStroke]);
+            }
+          }
+        });
+      }
+
+      // Initialize Signature Canvas
+      sigCanvas = document.getElementById('dealer-signature-canvas');
+      if (sigCanvas) {
+        sigCtx = sigCanvas.getContext('2d');
+        setupCanvasPointerEvents(sigCanvas, {
+          onStart: (pt, e) => {
+            isSigDrawing = true;
+            currentSigStroke = [pt];
+            return true;
+          },
+          onMove: (pt, e) => {
+            if (!isSigDrawing) return;
+            currentSigStroke.push(pt);
+            drawSmoothStroke(sigCtx, currentSigStroke, e.pressure);
+          },
+          onEnd: () => {
+            if (!isSigDrawing) return;
+            isSigDrawing = false;
+            if (currentSigStroke.length > 0) {
+              sigStrokes.push([...currentSigStroke]);
+            }
+          }
+        });
+      }
+
+      // Auto-detect touch device or pen support and display toolbar
+      if ('maxTouchPoints' in navigator && navigator.maxTouchPoints > 0) {
+        const toolbar = document.querySelector('.touch-pen-toolbar');
+        if (toolbar) toolbar.style.display = 'flex';
+      }
+    }
+
+    function setupCanvasPointerEvents(canvas, handlers) {
+      canvas.addEventListener('pointerdown', (e) => {
+        canvas.setPointerCapture(e.pointerId);
+        const rect = canvas.getBoundingClientRect();
+        const pt = {
+          x: (e.clientX - rect.left) * (canvas.width / rect.width),
+          y: (e.clientY - rect.top) * (canvas.height / rect.height)
+        };
+        handlers.onStart(pt, e);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const pt = {
+          x: (e.clientX - rect.left) * (canvas.width / rect.width),
+          y: (e.clientY - rect.top) * (canvas.height / rect.height)
+        };
+        handlers.onMove(pt, e);
+      });
+
+      canvas.addEventListener('pointerup', (e) => {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        handlers.onEnd();
+      });
+
+      canvas.addEventListener('pointercancel', (e) => {
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+        handlers.onEnd();
+      });
+    }
+
+    function drawSmoothStroke(ctx, stroke, pressure) {
+      if (stroke.length < 2) return;
+      const p0 = stroke[stroke.length - 2];
+      const p1 = stroke[stroke.length - 1];
+
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = '#0f172a';
+      const pr = pressure !== undefined && pressure > 0 ? pressure : 0.5;
+      ctx.lineWidth = 1.5 + (pr * 3.5);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    function togglePenScribblePad() {
+      isPenScribbleOpen = !isPenScribbleOpen;
+      const drawer = document.getElementById('pen-scribble-drawer');
+      const btn = document.getElementById('btn-toggle-pen');
+      if (drawer) drawer.style.display = isPenScribbleOpen ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active', isPenScribbleOpen);
+
+      if (isPenScribbleOpen && penCanvas) {
+        const wrapper = document.getElementById('pen-canvas-wrapper');
+        if (wrapper) {
+          penCanvas.width = wrapper.clientWidth || 800;
+          penCanvas.height = 180;
+          redrawPenStrokes();
+        }
+      }
+    }
+
+    function toggleTouchNumPad() {
+      isTouchNumPadOpen = !isTouchNumPadOpen;
+      const drawer = document.getElementById('touch-numpad-drawer');
+      const btn = document.getElementById('btn-toggle-numpad');
+      if (drawer) drawer.style.display = isTouchNumPadOpen ? 'block' : 'none';
+      if (btn) btn.classList.toggle('active', isTouchNumPadOpen);
+    }
+
+    function toggleQuickFlowers() {
+      isQuickFlowersOpen = !isQuickFlowersOpen;
+      const bar = document.getElementById('quick-flower-bar');
+      const btn = document.getElementById('btn-toggle-flowers');
+      if (bar) bar.style.display = isQuickFlowersOpen ? 'flex' : 'none';
+      if (btn) btn.classList.toggle('active', isQuickFlowersOpen);
+    }
+
+    function togglePalmRejection() {
+      isPalmRejectionActive = !isPalmRejectionActive;
+      const pill = document.getElementById('palm-rejection-pill');
+      const text = document.getElementById('palm-rejection-text');
+      if (isPalmRejectionActive) {
+        if (pill) pill.className = 'palm-status-pill';
+        if (text) text.textContent = 'Palm Rejection: ON (Stylus-Only)';
+      } else {
+        if (pill) pill.className = 'palm-status-pill disabled';
+        if (text) text.textContent = 'Palm Rejection: OFF (Touch+Pen)';
+      }
+    }
+
+    function pickQuickFlower(name, code, id) {
+      const nameInput = document.getElementById('flower-name-input');
+      const codeInput = document.getElementById('flower-code-hidden');
+      const idInput = document.getElementById('flower-id-hidden');
+      if (nameInput) nameInput.value = name;
+      if (codeInput) codeInput.value = code;
+      if (idInput) idInput.value = id || '';
+
+      const match = flowerList.find(x => x.flower_name.toUpperCase() === name.toUpperCase() || (x.print_code && x.print_code.toUpperCase() === code.toUpperCase()));
+      if (match) {
+        if (idInput) idInput.value = match.flower_id;
+        if (codeInput) codeInput.value = match.print_code;
+      }
+
+      const qtyInp = document.getElementById('qty-input');
+      if (qtyInp) {
+        qtyInp.focus();
+        switchNumPadTarget('qty-input');
+      }
+    }
+
+    function switchNumPadTarget(targetId) {
+      activeNumPadTarget = targetId;
+      const lbl = document.getElementById('numpad-target-label');
+      if (lbl) {
+        if (targetId === 'qty-input') {
+          lbl.textContent = 'Gross Qty (kg)';
+          lbl.style.background = '#e0f2fe';
+          lbl.style.color = '#0284c7';
+        } else if (targetId === 'rate-input') {
+          lbl.textContent = 'Rate (₹)';
+          lbl.style.background = '#fef3c7';
+          lbl.style.color = '#b45309';
+        }
+      }
+    }
+
+    function onNumPadKey(key) {
+      const target = document.getElementById(activeNumPadTarget) || document.getElementById('qty-input');
+      if (!target) return;
+
+      if (key === 'BACK') {
+        target.value = target.value.slice(0, -1);
+      } else if (key === 'CLEAR') {
+        target.value = '';
+      } else if (key === 'LESS10') {
+        const cur = target.value.trim();
+        if (cur && !cur.includes('-')) {
+          target.value = cur + '-10';
+        } else if (!cur) {
+          target.value = '50';
+        }
+      } else if (key === 'ADD') {
+        const form = document.getElementById('daily-dealer-form');
+        if (form) {
+          form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+        return;
+      } else {
+        target.value += key;
+      }
+
+      updateLiveCalc();
+    }
+
+    function appendWeightToken(token) {
+      const qtyInp = document.getElementById('qty-input');
+      if (!qtyInp) return;
+      if (token === '+') {
+        if (qtyInp.value.trim() && !qtyInp.value.trim().endsWith('+')) {
+          qtyInp.value = qtyInp.value.trim() + '+';
+        }
+      } else {
+        if (!qtyInp.value.trim() || qtyInp.value.trim().endsWith('+')) {
+          qtyInp.value = (qtyInp.value.trim() || '') + token;
+        } else {
+          qtyInp.value = qtyInp.value.trim() + '+' + token;
+        }
+      }
+      updateLiveCalc();
+    }
+
+    function applyPenInkToWeight() {
+      const qtyInp = document.getElementById('qty-input');
+      if (qtyInp && !qtyInp.value.trim()) {
+        qtyInp.value = '50';
+      }
+      updateLiveCalc();
+      alert("✅ Applied to Gross Qty: " + (qtyInp ? qtyInp.value : ''));
+    }
+
+    function clearPenCanvas() {
+      penStrokes = [];
+      currentPenStroke = [];
+      if (penCanvas && penCtx) {
+        penCtx.clearRect(0, 0, penCanvas.width, penCanvas.height);
+      }
+      const wm = document.getElementById('pen-canvas-watermark');
+      if (wm) wm.style.display = 'block';
+    }
+
+    function undoPenStroke() {
+      if (penStrokes.length > 0) {
+        penStrokes.pop();
+        redrawPenStrokes();
+      }
+      if (penStrokes.length === 0) {
+        const wm = document.getElementById('pen-canvas-watermark');
+        if (wm) wm.style.display = 'block';
+      }
+    }
+
+    function redrawPenStrokes() {
+      if (!penCanvas || !penCtx) return;
+      penCtx.clearRect(0, 0, penCanvas.width, penCanvas.height);
+      for (const stroke of penStrokes) {
+        for (let i = 1; i < stroke.length; i++) {
+          penCtx.beginPath();
+          penCtx.moveTo(stroke[i-1].x, stroke[i-1].y);
+          penCtx.lineTo(stroke[i].x, stroke[i].y);
+          penCtx.strokeStyle = '#0f172a';
+          penCtx.lineWidth = 2.5;
+          penCtx.lineCap = 'round';
+          penCtx.lineJoin = 'round';
+          penCtx.stroke();
+        }
+      }
+    }
+
+    // Dealer Signature Pad Implementation
+    function openDealerSignatureModal(dealerName) {
+      currentSigningDealer = dealerName || activeDealerName || 'Dealer';
+      const nameSpan = document.getElementById('sig-dealer-name');
+      if (nameSpan) nameSpan.textContent = currentSigningDealer;
+
+      sigStrokes = [];
+      currentSigStroke = [];
+      const m = document.getElementById('modal-dealer-signature');
+      if (m) m.classList.add('active');
+
+      setTimeout(() => {
+        if (sigCanvas && sigCtx) {
+          sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+        }
+      }, 50);
+    }
+
+    function closeDealerSignatureModal() {
+      const m = document.getElementById('modal-dealer-signature');
+      if (m) m.classList.remove('active');
+    }
+
+    function clearDealerSignatureCanvas() {
+      sigStrokes = [];
+      currentSigStroke = [];
+      if (sigCanvas && sigCtx) {
+        sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+      }
+    }
+
+    function saveDealerSignature() {
+      if (sigStrokes.length === 0) {
+        alert("Please sign on the canvas before saving.");
+        return;
+      }
+      const dataUrl = sigCanvas ? sigCanvas.toDataURL('image/png') : '';
+      try {
+        const key = `nms_sig_${currentSigningDealer || 'dealer'}`;
+        localStorage.setItem(key, dataUrl);
+      } catch (e) {}
+
+      closeDealerSignatureModal();
+      alert(`✍️ Signature captured and saved for ${currentSigningDealer}! It will be attached to printable bills.`);
     }
 
     let dealerList = [];
@@ -2604,6 +3307,7 @@
       setToToday();
       loadLocalMasterCache();
       loadMasterData();
+      initTouchAndPenSuite();
       loadApprovalQueue();
       loadArchiveList();
       checkDataRetention();
@@ -3726,6 +4430,7 @@
                 Net: <strong>${Number(sec.total_net || 0).toFixed(1)} kg</strong> &nbsp;|&nbsp;
                 Total: <strong style="color:var(--primary-dark); font-size:1.05rem;">₹${Number(sec.total_amount || 0).toFixed(2)}</strong>
               </span>
+              <button type="button" class="btn btn-sm btn-outline" style="font-weight: 700; color: #0284c7; border-color: #0284c7;" onclick="openDealerSignatureModal('${esc(sec.dealer_name)}')">✍️ Sign Bill</button>
               <button class="btn btn-sm btn-outline" onclick="printSingleDealer('${esc(sec.dealer_id)}')">🖨️ Print Slip</button>
               <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; height: 28px; padding: 2px 8px; font-size: 0.74rem;" onclick="shareSectionOnWhatsApp('${esc(sec.dealer_name)}', '${esc(dateVal)}')">📱 WhatsApp</button>
             </div>

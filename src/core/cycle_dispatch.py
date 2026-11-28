@@ -41,29 +41,49 @@ import tempfile
 import threading
 import time
 from datetime import date, datetime, time as dtime, timedelta
+from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional, Sequence
 
 from core.billing_cycle import BillingCycleManager
 from core.clock import get_timezone, now as clock_now, now_iso, timezone_name
-from core.pdf_render import render_cycle_bill_pdf
-from core.whatsapp import WhatsAppCloudSender, WhatsAppError, normalize_phone
+from core.pdf_render import render_cycle_bill_pdf, render_cycle_print_pack_pdf
+from core.preflight import get_owner_whatsapp_number
+from core.whatsapp import (
+    WhatsAppCloudSender,
+    WhatsAppError,
+    format_cycle_label,
+    normalize_phone,
+)
 
 logger = logging.getLogger("nms_flora.cycle_dispatch")
 
 CYCLE_RE = re.compile(r'^(\d{4})-(\d{2})-(H1|H2)$')
 DEFAULT_GRACE_MINUTES = 5
 DEFAULT_INTERVAL_SECONDS = 60
-DEFAULT_MAX_ATTEMPTS = 5
+DEFAULT_MAX_ATTEMPTS = 3
 STALE_SENDING_MINUTES = 10
 
 STATUS_QUEUED = 'QUEUED'
 STATUS_SENDING = 'SENDING'
 STATUS_SENT = 'SENT'
+STATUS_DELIVERED = 'DELIVERED'
+STATUS_READ = 'READ'
 STATUS_FAILED = 'FAILED'
+STATUS_FAILED_MANUAL = 'FAILED_MANUAL'
 STATUS_PENDING_CONFIG = 'PENDING_CONFIG'
 STATUS_MISSING_PHONE = 'MISSING_PHONE'
 
-ACTIVE_STATUSES = (STATUS_QUEUED, STATUS_FAILED, STATUS_PENDING_CONFIG, STATUS_SENDING)
+PRINT_STATUS_NOT_PRINTED = 'NOT_PRINTED'
+PRINT_STATUS_PRINTED = 'PRINTED'
+
+COMPLETED_STATUSES = (STATUS_SENT, STATUS_DELIVERED, STATUS_READ)
+ACTIVE_STATUSES = (
+    STATUS_QUEUED,
+    STATUS_FAILED,
+    STATUS_FAILED_MANUAL,
+    STATUS_PENDING_CONFIG,
+    STATUS_SENDING,
+)
 
 
 # --------------------------------------------------------------------- helpers
@@ -308,6 +328,7 @@ class CycleDispatchManager:
             if existing_run and existing_run.get('status') == 'COMPLETED':
                 if dispatch:
                     self.dispatch_pending(key)
+                self._upsert_cycle_ready_notification(key)
                 return self._run_summary(key)
 
             self._claim_run(key, info, triggered_by)
@@ -330,6 +351,7 @@ class CycleDispatchManager:
             self._complete_run(key)
             if dispatch:
                 self.dispatch_pending(key)
+            self._upsert_cycle_ready_notification(key)
             summary = self._run_summary(key)
             summary['frozen_now'] = created
             return summary
@@ -570,7 +592,7 @@ class CycleDispatchManager:
             result = {'attempted': 0, 'sent': 0, 'failed': 0, 'skipped': 0, 'results': []}
 
             for target in targets:
-                if target['status'] == STATUS_SENT:
+                if target['status'] in COMPLETED_STATUSES:
                     result['skipped'] += 1
                     continue
 
@@ -619,49 +641,83 @@ class CycleDispatchManager:
                 result['attempted'] += 1
                 try:
                     pdf_bytes, filename = self._verified_pdf(target)
-                    response = sender.send_document(
-                        recipient,
-                        pdf_bytes,
-                        filename,
-                        caption=(
-                            f"NMS Flora - Dealer Bill {target['bill_no']} "
-                            f"for {target['cycle_key']}"
-                        ),
-                    )
+                    cached_media_id = self._get_cached_media_id(target.get('pdf_sha256'))
+                    if hasattr(sender, 'send_cycle_bill_template'):
+                        payload_obj = {}
+                        try:
+                            payload_obj = json.loads(target.get('payload_json') or '{}')
+                        except Exception:
+                            payload_obj = {}
+                        net_amt = (payload_obj.get('totals') or {}).get('amount', 0)
+                        cycle_label = format_cycle_label(target.get('cycle_key') or '')
+                        response = sender.send_cycle_bill_template(
+                            recipient,
+                            target.get('dealer_name') or 'Dealer',
+                            cycle_label,
+                            net_amt,
+                            pdf_bytes,
+                            filename,
+                            media_id=cached_media_id,
+                        )
+                    else:
+                        response = sender.send_document(
+                            recipient,
+                            pdf_bytes,
+                            filename,
+                            caption=(
+                                f"NMS Flora - Dealer Bill {target['bill_no']} "
+                                f"for {target['cycle_key']}"
+                            ),
+                        )
                 except (WhatsAppError, ValueError, OSError) as exc:
-                    self._mark(target['dispatch_id'], STATUS_FAILED, str(exc)[:800])
+                    final_status = self._record_send_failure(
+                        target['dispatch_id'],
+                        str(exc)[:800],
+                        error_code=getattr(exc, 'error_code', None),
+                    )
                     result['failed'] += 1
                     result['results'].append({
                         'dispatch_id': target['dispatch_id'],
                         'dealer_name': target['dealer_name'],
-                        'status': STATUS_FAILED,
+                        'status': final_status,
                         'error': str(exc)[:300],
                     })
                     continue
                 except Exception as exc:  # never crash the scheduler
                     logger.exception("Unexpected dispatch failure")
-                    self._mark(
-                        target['dispatch_id'], STATUS_FAILED,
+                    self._record_send_failure(
+                        target['dispatch_id'],
                         f"Unexpected error: {exc}"[:800],
                     )
                     result['failed'] += 1
                     continue
 
+                returned_media_id = (response or {}).get('media_id') or cached_media_id
+                if returned_media_id and target.get('pdf_sha256'):
+                    self._cache_media_id(
+                        target['pdf_sha256'], returned_media_id, filename
+                    )
                 self._mark(
                     target['dispatch_id'], STATUS_SENT, None,
                     recipient=recipient,
                     provider_message_id=(response or {}).get('message_id'),
+                    media_id=returned_media_id,
                 )
                 result['sent'] += 1
                 result['results'].append({
                     'dispatch_id': target['dispatch_id'],
                     'dealer_name': target['dealer_name'],
                     'status': STATUS_SENT,
+                    'media_id': returned_media_id,
                 })
 
             if cycle_key:
                 self._complete_run_if_has_bills(cycle_key)
+                self._upsert_cycle_ready_notification(cycle_key)
                 result['cycle'] = self._run_summary(cycle_key)
+            else:
+                for ck in {t.get('cycle_key') for t in targets if t.get('cycle_key')}:
+                    self._upsert_cycle_ready_notification(ck)
             return result
 
     def _targets(self, cycle_key, dispatch_ids, force) -> List[Dict[str, Any]]:
@@ -700,7 +756,12 @@ class CycleDispatchManager:
 
         if not force and not dispatch_ids:
             max_attempts = _env_int('NMS_FLORA_DISPATCH_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS)
-            rows = [r for r in rows if (r.get('attempts') or 0) < max_attempts]
+            now_str = now_iso()
+            rows = [
+                r for r in rows
+                if (r.get('attempts') or 0) < max_attempts
+                and (not r.get('next_retry_at') or r.get('next_retry_at') <= now_str)
+            ]
         return rows
 
     def _claim(self, dispatch_id: str) -> bool:
@@ -717,20 +778,20 @@ class CycleDispatchManager:
                 (dispatch_id,),
             )
             row = cursor.fetchone()
-            if not row or row['status'] == STATUS_SENT:
+            if not row or row['status'] in COMPLETED_STATUSES:
                 return
             # A SENDING row is only re-claimable if its attempt is stale, so
             # two operators/processes can never both send the same bill.
             cursor.execute(
                 "UPDATE cycle_dispatches SET status = ?, attempts = attempts + 1, "
-                "last_attempt_at = ?, last_error = NULL "
+                "last_attempt_at = ?, last_error = NULL, next_retry_at = NULL "
                 "WHERE dispatch_id = ? AND ("
-                "  status IN (?, ?, ?) OR "
+                "  status IN (?, ?, ?, ?) OR "
                 "  (status = ? AND (last_attempt_at IS NULL OR last_attempt_at < ?))"
                 ")",
                 (
                     STATUS_SENDING, stamp, dispatch_id,
-                    STATUS_QUEUED, STATUS_FAILED, STATUS_PENDING_CONFIG,
+                    STATUS_QUEUED, STATUS_FAILED, STATUS_FAILED_MANUAL, STATUS_PENDING_CONFIG,
                     STATUS_SENDING, stale_before,
                 ),
             )
@@ -739,6 +800,94 @@ class CycleDispatchManager:
         self.db.run_write(work)
         return claimed['ok']
 
+    def _get_cached_media_id(self, pdf_sha256: Optional[str]) -> Optional[str]:
+        if not pdf_sha256:
+            return None
+        with self.db.get_connection() as conn:
+            row = conn.execute(
+                "SELECT media_id FROM whatsapp_media_cache WHERE pdf_sha256 = ?",
+                (pdf_sha256,),
+            ).fetchone()
+            return row['media_id'] if row else None
+
+    def _cache_media_id(self, pdf_sha256: str, media_id: str, filename: str) -> None:
+        if not pdf_sha256 or not media_id:
+            return
+        stamp = now_iso()
+
+        def work(conn):
+            conn.execute(
+                "INSERT OR REPLACE INTO whatsapp_media_cache (pdf_sha256, media_id, filename, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (pdf_sha256, media_id, filename, stamp),
+            )
+
+        self.db.run_write(work)
+
+    def _record_send_failure(
+        self,
+        dispatch_id: str,
+        error: str,
+        error_code: Optional[str] = None,
+    ) -> str:
+        max_attempts = _env_int('NMS_FLORA_DISPATCH_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS)
+        info = {'status': STATUS_FAILED, 'dealer_name': '', 'cycle_key': '', 'bill_no': ''}
+
+        def work(conn):
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT attempts, dealer_name, cycle_key, bill_no FROM cycle_dispatches WHERE dispatch_id = ?",
+                (dispatch_id,),
+            )
+            row = cur.fetchone()
+            attempts = int((row['attempts'] if row else 1) or 1)
+            if row:
+                info['dealer_name'] = row['dealer_name']
+                info['cycle_key'] = row['cycle_key']
+                info['bill_no'] = row['bill_no']
+            if attempts >= max_attempts:
+                status = STATUS_FAILED_MANUAL
+                next_retry = None
+            else:
+                status = STATUS_FAILED
+                backoff_secs = 60 * (2 ** max(0, attempts - 1))
+                next_retry = (clock_now() + timedelta(seconds=backoff_secs)).isoformat()
+            info['status'] = status
+            cur.execute(
+                "UPDATE cycle_dispatches SET status = ?, last_error = ?, error_code = ?, "
+                "next_retry_at = ? WHERE dispatch_id = ?",
+                (status, error, error_code, next_retry, dispatch_id),
+            )
+            if status == STATUS_FAILED_MANUAL:
+                self.db._log_audit(
+                    conn, 'DISPATCH_FAILED_MANUAL', 'DISPATCH', dispatch_id,
+                    f"Bill {info['bill_no']} for {info['dealer_name']} marked FAILED_MANUAL after {attempts} attempts: {error}",
+                    actor='DISPATCH',
+                )
+
+        self.db.run_write(work)
+        if info['status'] == STATUS_FAILED_MANUAL:
+            self._notify_owner_manual_failure(info, error)
+        return info['status']
+
+    def _notify_owner_manual_failure(self, info: Dict[str, Any], error: str) -> None:
+        owner_phone = normalize_phone(get_owner_whatsapp_number())
+        if not owner_phone:
+            return
+        sender = self._sender()
+        if not getattr(sender, 'configured', False) or not hasattr(sender, 'send_text'):
+            return
+        msg = (
+            f"[NMS Flora WhatsApp Alert]\n"
+            f"Delivery permanently failed (FAILED_MANUAL) for {info.get('dealer_name')} "
+            f"(Bill #{info.get('bill_no')}, Cycle {info.get('cycle_key')}).\n"
+            f"Error: {error[:250]}"
+        )
+        try:
+            sender.send_text(owner_phone, msg)
+        except Exception as exc:
+            logger.error("Owner alert on FAILED_MANUAL failed: %s", exc)
+
     def _mark(
         self,
         dispatch_id: str,
@@ -746,6 +895,7 @@ class CycleDispatchManager:
         error: Optional[str],
         recipient: Optional[str] = None,
         provider_message_id: Optional[str] = None,
+        media_id: Optional[str] = None,
     ) -> None:
         stamp = now_iso()
 
@@ -753,11 +903,13 @@ class CycleDispatchManager:
             cursor = conn.cursor()
             if status == STATUS_SENT:
                 cursor.execute(
-                    "UPDATE cycle_dispatches SET status = ?, sent_at = ?, "
-                    "last_error = NULL, recipient = COALESCE(?, recipient), "
-                    "provider_message_id = COALESCE(?, provider_message_id) "
+                    "UPDATE cycle_dispatches SET status = ?, delivery_status = 'SENT', sent_at = ?, "
+                    "last_error = NULL, error_code = NULL, next_retry_at = NULL, "
+                    "recipient = COALESCE(?, recipient), "
+                    "provider_message_id = COALESCE(?, provider_message_id), "
+                    "media_id = COALESCE(?, media_id) "
                     "WHERE dispatch_id = ?",
-                    (status, stamp, recipient, provider_message_id, dispatch_id),
+                    (status, stamp, recipient, provider_message_id, media_id, dispatch_id),
                 )
             else:
                 cursor.execute(
@@ -797,10 +949,10 @@ class CycleDispatchManager:
             row = cursor.fetchone()
             if not row:
                 raise ValueError("Unknown dispatch id.")
-            if row['status'] == STATUS_SENT:
+            if row['status'] in COMPLETED_STATUSES:
                 return
             cursor.execute(
-                "UPDATE cycle_dispatches SET status = ?, last_error = NULL "
+                "UPDATE cycle_dispatches SET status = ?, last_error = NULL, error_code = NULL, next_retry_at = NULL "
                 "WHERE dispatch_id = ?",
                 (STATUS_QUEUED, dispatch_id),
             )
@@ -818,7 +970,9 @@ class CycleDispatchManager:
             "dealer_name, dealer_phone, recipient, bill_no, frozen_at, frozen_by, "
             "payload_json, payload_sha256, pdf_path, pdf_sha256, pdf_bytes, channel, provider, "
             "status, attempts, last_attempt_at, sent_at, provider_message_id, "
-            "last_error, created_at "
+            "media_id, delivery_status, error_code, next_retry_at, delivered_at, read_at, "
+            "last_error, COALESCE(print_status, 'NOT_PRINTED') AS print_status, "
+            "printed_at, created_at "
             "FROM cycle_dispatches"
         )
         params: List[Any] = []
@@ -833,6 +987,8 @@ class CycleDispatchManager:
             rows = []
             for r in cursor.fetchall():
                 d = dict(r)
+                if not d.get('print_status'):
+                    d['print_status'] = PRINT_STATUS_NOT_PRINTED
                 if d.get('payload_json'):
                     try:
                         d['payload'] = json.loads(d['payload_json'])
@@ -856,8 +1012,221 @@ class CycleDispatchManager:
         if not row:
             raise ValueError("Unknown dispatch id.")
         record = dict(row)
+        if not record.get('print_status'):
+            record['print_status'] = PRINT_STATUS_NOT_PRINTED
         record.pop('payload_json', None)
         return record
+
+    # ---------------------------------------------------- cycle_ready & print
+    def _upsert_cycle_ready_notification(self, cycle_key: str) -> Optional[Dict[str, Any]]:
+        """Creates or refreshes the 'cycle_ready' owner notification for a cycle."""
+        if not cycle_key:
+            return None
+        stamp = now_iso()
+        notif_id = f"cycle_ready:{cycle_key}"
+
+        def work(conn):
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT dispatch_id, dealer_id, dealer_name, bill_no, status, "
+                "COALESCE(print_status, 'NOT_PRINTED') AS print_status, payload_json "
+                "FROM cycle_dispatches WHERE cycle_key = ? ORDER BY dealer_name ASC",
+                (cycle_key,),
+            )
+            rows = cursor.fetchall()
+            pending = []
+            for r in rows:
+                is_sent = r['status'] in COMPLETED_STATUSES
+                is_printed = (r['print_status'] or PRINT_STATUS_NOT_PRINTED) == PRINT_STATUS_PRINTED
+                if not is_sent and not is_printed:
+                    net_amt = 0.0
+                    try:
+                        p = json.loads(r['payload_json'] or '{}')
+                        net_amt = float((p.get('totals') or {}).get('amount') or 0)
+                    except Exception:
+                        pass
+                    pending.append({
+                        'dispatch_id': r['dispatch_id'],
+                        'dealer_id': r['dealer_id'],
+                        'dealer_name': r['dealer_name'],
+                        'bill_no': r['bill_no'],
+                        'status': r['status'],
+                        'print_status': r['print_status'] or PRINT_STATUS_NOT_PRINTED,
+                        'amount': net_amt,
+                    })
+
+            pending_json = json.dumps(pending, ensure_ascii=False)
+            title = f"Cycle {cycle_key} Ready ({len(pending)} pending)"
+            message = (
+                f"{len(pending)} dealer bill(s) for {cycle_key} are not yet printed or sent on WhatsApp."
+                if pending
+                else f"All dealer bills for {cycle_key} have been printed or sent."
+            )
+            new_status = 'UNREAD' if pending else 'READ'
+
+            cursor.execute(
+                "SELECT status FROM owner_notifications WHERE notification_id = ?",
+                (notif_id,),
+            )
+            existing = cursor.fetchone()
+            if existing:
+                eff_status = existing['status']
+                if eff_status == 'DISMISSED' and not pending:
+                    eff_status = 'DISMISSED'
+                elif not pending:
+                    eff_status = 'READ'
+                elif eff_status != 'DISMISSED':
+                    eff_status = 'UNREAD'
+                cursor.execute(
+                    """
+                    UPDATE owner_notifications
+                    SET title = ?, message = ?, pending_dealers_json = ?,
+                        status = ?, updated_at = ?
+                    WHERE notification_id = ?
+                    """,
+                    (title, message, pending_json, eff_status, stamp, notif_id),
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO owner_notifications (
+                        notification_id, notification_type, cycle_key, title, message,
+                        pending_dealers_json, status, created_at, updated_at
+                    ) VALUES (?, 'cycle_ready', ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (notif_id, cycle_key, title, message, pending_json, new_status, stamp, stamp),
+                )
+            return {
+                'notification_id': notif_id,
+                'notification_type': 'cycle_ready',
+                'cycle_key': cycle_key,
+                'pending_count': len(pending),
+                'pending_dealers': pending,
+            }
+
+        return self.db.run_write(work)
+
+    def list_owner_notifications(self, include_read: bool = False) -> Dict[str, Any]:
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            if include_read:
+                cursor.execute(
+                    "SELECT * FROM owner_notifications ORDER BY updated_at DESC"
+                )
+            else:
+                cursor.execute(
+                    "SELECT * FROM owner_notifications WHERE status != 'DISMISSED' ORDER BY updated_at DESC"
+                )
+            items = []
+            unread_count = 0
+            for r in cursor.fetchall():
+                d = dict(r)
+                try:
+                    d['pending_dealers'] = json.loads(d.get('pending_dealers_json') or '[]')
+                except Exception:
+                    d['pending_dealers'] = []
+                d['pending_count'] = len(d['pending_dealers'])
+                if d.get('status') == 'UNREAD' and (d['pending_count'] > 0 or d.get('notification_type') != 'cycle_ready'):
+                    unread_count += 1
+                items.append(d)
+        return {'notifications': items, 'unread_count': unread_count}
+
+    def acknowledge_notification(self, notification_id: str, actor: str = 'OWNER') -> Dict[str, Any]:
+        stamp = now_iso()
+
+        def work(conn):
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE owner_notifications SET status = 'DISMISSED', updated_at = ? WHERE notification_id = ?",
+                (stamp, notification_id),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError(f"Notification {notification_id} not found.")
+            self.db._log_audit(
+                conn, 'ACK_NOTIFICATION', 'NOTIFICATION', notification_id,
+                f"Owner notification dismissed by {actor}", actor=actor,
+            )
+
+        self.db.run_write(work)
+        return {'success': True, 'notification_id': notification_id, 'status': 'DISMISSED'}
+
+    def mark_printed(
+        self,
+        cycle_key: Optional[str] = None,
+        dispatch_ids: Optional[Sequence[str]] = None,
+        actor: str = 'OWNER',
+    ) -> Dict[str, Any]:
+        """Marks frozen dealer bills as PRINTED and refreshes cycle_ready notification."""
+        if not cycle_key and not dispatch_ids:
+            raise ValueError("cycle_key or dispatch_ids is required.")
+        if cycle_key:
+            parse_cycle_key(cycle_key)
+        stamp = now_iso()
+        affected_cycles = set()
+
+        def work(conn):
+            cursor = conn.cursor()
+            if dispatch_ids:
+                placeholders = ','.join('?' for _ in dispatch_ids)
+                cursor.execute(
+                    f"SELECT dispatch_id, cycle_key FROM cycle_dispatches WHERE dispatch_id IN ({placeholders})",
+                    list(dispatch_ids),
+                )
+                rows = cursor.fetchall()
+                for r in rows:
+                    if r['cycle_key']:
+                        affected_cycles.add(r['cycle_key'])
+                cursor.execute(
+                    f"UPDATE cycle_dispatches SET print_status = ?, printed_at = ? WHERE dispatch_id IN ({placeholders})",
+                    [PRINT_STATUS_PRINTED, stamp] + list(dispatch_ids),
+                )
+                updated = cursor.rowcount
+            else:
+                affected_cycles.add(cycle_key)
+                cursor.execute(
+                    "UPDATE cycle_dispatches SET print_status = ?, printed_at = ? WHERE cycle_key = ?",
+                    (PRINT_STATUS_PRINTED, stamp, cycle_key),
+                )
+                updated = cursor.rowcount
+
+            self.db._log_audit(
+                conn, 'CYCLE_BILLS_PRINTED', 'CYCLE', cycle_key or ','.join(dispatch_ids or []),
+                f"Marked {updated} cycle bill(s) PRINTED", actor=actor,
+            )
+            return updated
+
+        updated_count = self.db.run_write(work)
+        for ck in affected_cycles:
+            self._upsert_cycle_ready_notification(ck)
+        return {'success': True, 'updated': updated_count, 'print_status': PRINT_STATUS_PRINTED}
+
+    def build_print_pack_pdf(
+        self,
+        cycle_key: str,
+        mark_printed: bool = True,
+        actor: str = 'OWNER',
+    ):
+        """Builds ONE duplex-safe merged A4 PDF for all dealer bills in cycle_key."""
+        info = parse_cycle_key(cycle_key)
+        key = info['cycle_key']
+        dispatches = self.list_dispatches(key).get('dispatches') or []
+        if not dispatches:
+            # Freeze existing ledger rows if any exist for this cycle
+            self.freeze_cycle(key, triggered_by=actor, dispatch=False)
+            dispatches = self.list_dispatches(key).get('dispatches') or []
+
+        payloads = []
+        for d in dispatches:
+            if d.get('payload'):
+                payloads.append(d['payload'])
+            elif d.get('payload_json'):
+                payloads.append(json.loads(d['payload_json']))
+
+        pdf_bytes, renderer = render_cycle_print_pack_pdf(payloads)
+        if mark_printed and dispatches:
+            self.mark_printed(cycle_key=key, actor=actor)
+        filename = f"NMS_Flora_Print_Pack_{_slug(key, 'cycle')}.pdf"
+        return pdf_bytes, filename, len(payloads), renderer
 
     def download_pdf(self, dispatch_id: str):
         """Returns (bytes, filename, sha256) for a frozen bill PDF."""
@@ -883,6 +1252,200 @@ class CycleDispatchManager:
             f"NMS_Flora_{_slug(row['dealer_name'])}_{_slug(row['bill_no'], 'bill')}.pdf"
         )
         return data, filename, actual
+
+    # ----------------------------------------------------- webhooks & costs
+    @staticmethod
+    def _estimate_message_cost(pricing: Optional[Dict[str, Any]]) -> tuple:
+        """Calculates category and Decimal estimated cost from Meta webhook pricing."""
+        pricing = pricing if isinstance(pricing, dict) else {}
+        category = str(pricing.get('category') or 'utility').strip().lower() or 'utility'
+        billable = bool(pricing.get('billable', True))
+        currency = str(pricing.get('currency') or 'INR').strip().upper() or 'INR'
+        pricing_model = str(pricing.get('pricing_model') or 'PMP').strip()
+
+        if 'cost' in pricing and pricing['cost'] is not None:
+            try:
+                cost = Decimal(str(pricing['cost'])).quantize(Decimal('0.0001'))
+                return category, pricing_model, billable, cost, currency
+            except (InvalidOperation, ValueError):
+                pass
+        if not billable:
+            return category, pricing_model, False, Decimal('0.0000'), currency
+
+        # Default Meta India per-message rates (INR) configurable via env
+        rate_map = {
+            'utility': Decimal(os.environ.get('NMS_FLORA_COST_UTILITY_INR', '0.115')),
+            'authentication': Decimal(os.environ.get('NMS_FLORA_COST_AUTH_INR', '0.115')),
+            'marketing': Decimal(os.environ.get('NMS_FLORA_COST_MARKETING_INR', '0.78')),
+            'service': Decimal(os.environ.get('NMS_FLORA_COST_SERVICE_INR', '0.00')),
+        }
+        cost = rate_map.get(category, Decimal('0.115')).quantize(Decimal('0.0001'))
+        return category, pricing_model, billable, cost, currency
+
+    def ingest_whatsapp_webhook(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Ingests Meta WhatsApp Cloud API delivery & pricing webhooks."""
+        if not isinstance(payload, dict):
+            raise ValueError("Webhook payload must be a JSON object.")
+
+        max_attempts = _env_int('NMS_FLORA_DISPATCH_MAX_ATTEMPTS', DEFAULT_MAX_ATTEMPTS)
+        updated = 0
+        costs_logged = 0
+        manual_failures: List[tuple] = []
+
+        def work(conn):
+            nonlocal updated, costs_logged
+            cur = conn.cursor()
+            stamp = now_iso()
+
+            for entry in (payload.get('entry') or []):
+                for change in (entry.get('changes') or []):
+                    val = change.get('value') or {}
+                    for st in (val.get('statuses') or []):
+                        msg_id = (st.get('id') or '').strip()
+                        raw_status = (st.get('status') or '').strip().lower()
+                        recipient = st.get('recipient_id') or ''
+                        if not msg_id:
+                            continue
+
+                        cur.execute(
+                            "SELECT * FROM cycle_dispatches WHERE provider_message_id = ?",
+                            (msg_id,),
+                        )
+                        row = cur.fetchone()
+                        dispatch_id = row['dispatch_id'] if row else None
+
+                        errors = st.get('errors') or []
+                        err_code = None
+                        err_msg = None
+                        if errors and isinstance(errors[0], dict):
+                            err_code = str(errors[0].get('code') or '')
+                            err_msg = str(
+                                errors[0].get('title')
+                                or errors[0].get('message')
+                                or errors[0].get('error_data', {}).get('details', '')
+                                or f"Error {err_code}"
+                            )[:800]
+
+                        if row:
+                            if raw_status == 'sent':
+                                cur.execute(
+                                    "UPDATE cycle_dispatches SET status = ?, delivery_status = 'SENT', "
+                                    "sent_at = COALESCE(sent_at, ?) WHERE dispatch_id = ? AND status NOT IN ('DELIVERED', 'READ')",
+                                    (STATUS_SENT, stamp, dispatch_id),
+                                )
+                            elif raw_status == 'delivered':
+                                cur.execute(
+                                    "UPDATE cycle_dispatches SET status = ?, delivery_status = 'DELIVERED', "
+                                    "delivered_at = COALESCE(delivered_at, ?), last_error = NULL, error_code = NULL "
+                                    "WHERE dispatch_id = ? AND status != 'READ'",
+                                    (STATUS_DELIVERED, stamp, dispatch_id),
+                                )
+                            elif raw_status == 'read':
+                                cur.execute(
+                                    "UPDATE cycle_dispatches SET status = ?, delivery_status = 'READ', "
+                                    "delivered_at = COALESCE(delivered_at, ?), read_at = COALESCE(read_at, ?), "
+                                    "last_error = NULL, error_code = NULL WHERE dispatch_id = ?",
+                                    (STATUS_READ, stamp, stamp, dispatch_id),
+                                )
+                            elif raw_status == 'failed':
+                                attempts = int(row['attempts'] or 1)
+                                if attempts >= max_attempts:
+                                    new_st = STATUS_FAILED_MANUAL
+                                    next_retry = None
+                                    manual_failures.append((
+                                        {
+                                            'dealer_name': row['dealer_name'],
+                                            'bill_no': row['bill_no'],
+                                            'cycle_key': row['cycle_key'],
+                                        },
+                                        err_msg or f"Webhook failure code {err_code}",
+                                    ))
+                                else:
+                                    new_st = STATUS_FAILED
+                                    backoff = 60 * (2 ** max(0, attempts - 1))
+                                    next_retry = (clock_now() + timedelta(seconds=backoff)).isoformat()
+                                cur.execute(
+                                    "UPDATE cycle_dispatches SET status = ?, delivery_status = 'FAILED', "
+                                    "error_code = ?, last_error = COALESCE(?, last_error), next_retry_at = ? "
+                                    "WHERE dispatch_id = ?",
+                                    (new_st, err_code, err_msg, next_retry, dispatch_id),
+                                )
+                            updated += 1
+                            self.db._log_audit(
+                                conn, 'WHATSAPP_WEBHOOK_STATUS', 'DISPATCH', dispatch_id,
+                                f"Webhook status={raw_status} msg_id={msg_id} error_code={err_code or '-'}",
+                                actor='META_WEBHOOK',
+                            )
+
+                        # Log per-message pricing metadata if provided (avoid duplicate per msg_id + category)
+                        pricing = st.get('pricing')
+                        if isinstance(pricing, dict):
+                            category, model, billable, cost_dec, currency = self._estimate_message_cost(pricing)
+                            existing_cost = cur.execute(
+                                "SELECT cost_id FROM messaging_costs WHERE provider_message_id = ? AND category = ?",
+                                (msg_id, category),
+                            ).fetchone()
+                            if not existing_cost:
+                                billing_month = stamp[:7]
+                                cur.execute(
+                                    """
+                                    INSERT INTO messaging_costs (
+                                        cost_id, dispatch_id, provider_message_id, recipient,
+                                        category, pricing_model, billable, estimated_cost,
+                                        currency, billing_month, raw_pricing_json, created_at
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    """,
+                                    (
+                                        _uuid(), dispatch_id, msg_id, recipient,
+                                        category, model, 1 if billable else 0, float(cost_dec),
+                                        currency, billing_month, json.dumps(pricing), stamp,
+                                    ),
+                                )
+                                costs_logged += 1
+
+        self.db.run_write(work)
+        for info, err in manual_failures:
+            self._notify_owner_manual_failure(info, err)
+        return {'success': True, 'updated': updated, 'costs_logged': costs_logged}
+
+    def get_monthly_messaging_costs(self, year_month: Optional[str] = None) -> Dict[str, Any]:
+        month_val = (year_month or now_iso()[:7]).strip()
+        with self.db.get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT category, currency, COUNT(*) AS message_count,
+                       SUM(CASE WHEN billable = 1 THEN 1 ELSE 0 END) AS billable_count,
+                       COALESCE(SUM(estimated_cost), 0) AS total_cost
+                FROM messaging_costs
+                WHERE billing_month = ?
+                GROUP BY category, currency
+                ORDER BY category ASC
+                """,
+                (month_val,),
+            ).fetchall()
+        total_dec = Decimal('0.00')
+        total_msgs = 0
+        by_category = []
+        currency = 'INR'
+        for r in rows:
+            cat_cost = Decimal(str(r['total_cost'] or 0)).quantize(Decimal('0.0001'))
+            total_dec += cat_cost
+            total_msgs += int(r['message_count'] or 0)
+            currency = r['currency'] or currency
+            by_category.append({
+                'category': r['category'],
+                'currency': currency,
+                'message_count': int(r['message_count'] or 0),
+                'billable_count': int(r['billable_count'] or 0),
+                'total_cost': float(cat_cost),
+            })
+        return {
+            'month': month_val,
+            'currency': currency,
+            'total_messages': total_msgs,
+            'total_cost': float(total_dec.quantize(Decimal('0.01'))),
+            'by_category': by_category,
+        }
 
     # ---------------------------------------------------------------- scheduler
     def auto_dispatch_due(self, now: Optional[datetime] = None) -> Dict[str, Any]:

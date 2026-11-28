@@ -1,0 +1,13 @@
+[
+  {
+    "version": "latest",
+    "title": "Production Release Updates",
+    "changes": [
+      "Optimistic concurrency conflict merge protection across devices",
+      "One-click merged A4 Print Full Cycle PDF & print status tracking",
+      "WhatsApp UTILITY template delivery with live receipt status & monthly costs",
+      "Daily 10:00 & 20:00 IST entry reminders + Android exact-time alarm",
+      "In-app server connection latency test (/api/ping) & queue safety guards"
+    ]
+  }
+]

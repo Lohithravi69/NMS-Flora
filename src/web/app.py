@@ -23,15 +23,17 @@ import socket
 import sys
 import io
 import csv
+import hashlib
 import logging
 import traceback
 from datetime import datetime
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from storage.database import DatabaseManager
+from storage.database import DatabaseManager, StaleRowError
 from storage.archive import ArchiveManager
 from core.approvals import ApprovalManager
+from core.backup import NightlyBackupManager, start_backup_scheduler
 from core.calculation import calculate_line_item, parse_bag_weights
 from core.lot_allocation import LotAllocationManager
 from core.billing_cycle import BillingCycleManager
@@ -41,9 +43,12 @@ from core.cycle_dispatch import (
     parse_cycle_key,
     start_dispatch_scheduler,
 )
+from core.daily_reminder import DailyReminderManager, start_daily_reminder_scheduler
+from core.preflight import PreflightConfigError, validate_preflight_env
 from core.whatsapp import normalize_phone
 
 PORT = int(os.environ.get('PORT', '8080'))
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '../..'))
 DB_FILE = os.environ.get(
     'NMS_FLORA_DB',
     os.path.abspath(os.path.join(os.path.dirname(__file__), '../../nms_flora.db')),
@@ -80,6 +85,8 @@ def _fallback_managers():
         _default_managers['archive'] = ArchiveManager(db, archive_dir=ARCHIVE_DIR)
         _default_managers['approvals'] = ApprovalManager(db)
         _default_managers['dispatch'] = CycleDispatchManager(db)
+        _default_managers['backup'] = NightlyBackupManager(db, archive_dir=ARCHIVE_DIR)
+        _default_managers['reminder'] = DailyReminderManager(db)
     return _default_managers
 
 
@@ -95,6 +102,29 @@ def _safe_filename(name: str, fallback: str = "download.csv") -> str:
     return cleaned or fallback
 
 
+def get_public_base_url(headers=None) -> str:
+    """Returns canonical base URL from NMS_FLORA_PUBLIC_URL or host/LAN fallback."""
+    configured = (os.environ.get('NMS_FLORA_PUBLIC_URL') or '').strip().rstrip('/')
+    if configured:
+        if not configured.startswith(('http://', 'https://')):
+            configured = 'https://' + configured
+        return configured
+
+    tunnel = (os.environ.get('NMS_FLORA_TUNNEL_URL') or '').strip().rstrip('/')
+    if tunnel:
+        return tunnel
+
+    if headers is not None:
+        host = (headers.get('X-Forwarded-Host') or headers.get('Host') or '').strip()
+        if host:
+            proto = (headers.get('X-Forwarded-Proto') or '').strip() or ('https' if host.endswith('.trycloudflare.com') else 'http')
+            return f"{proto}://{host}"
+
+    port = int(os.environ.get('PORT', '8080'))
+    lan = _lan_addresses(port)
+    return lan[0] if lan else f"http://localhost:{port}"
+
+
 class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
 
     server_version = "NMSFlora/2.0"
@@ -108,6 +138,8 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'archive': getattr(server, 'archive', None),
                 'approvals': getattr(server, 'approvals', None),
                 'dispatch': getattr(server, 'dispatch', None),
+                'backup': getattr(server, 'backup', None),
+                'reminder': getattr(server, 'reminder', None),
             }
         if managers is None:
             managers = _fallback_managers()
@@ -115,9 +147,39 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
         self.archive = managers['archive']
         self.approvals = managers['approvals']
         self.dispatch = managers.get('dispatch')
+        self.backup = managers.get('backup') or NightlyBackupManager(self.db, archive_dir=ARCHIVE_DIR)
+        self.reminder = managers.get('reminder')
         super().__init__(*args, directory=STATIC_DIR, **kwargs)
 
     # ---------------------------------------------------------------- helpers
+    def _dispatch(self):
+        d = getattr(self, 'dispatch', None)
+        if d is None:
+            d = getattr(getattr(self, 'server', None), 'dispatch', None)
+        if d is None:
+            d = CycleDispatchManager(self.db)
+            self.dispatch = d
+        return d
+
+    def _backup(self):
+        b = getattr(self, 'backup', None)
+        if b is None:
+            b = getattr(getattr(self, 'server', None), 'backup', None)
+        if b is None:
+            arch_dir = getattr(getattr(self, 'archive', None), 'archive_dir', None) or ARCHIVE_DIR
+            b = NightlyBackupManager(self.db, archive_dir=arch_dir)
+            self.backup = b
+        return b
+
+    def _reminder(self):
+        r = getattr(self, 'reminder', None)
+        if r is None:
+            r = getattr(getattr(self, 'server', None), 'reminder', None)
+        if r is None:
+            r = DailyReminderManager(self.db)
+            self.reminder = r
+        return r
+
     def log_message(self, fmt, *args):
         logger.info("%s - %s", self.address_string(), fmt % args)
 
@@ -149,7 +211,9 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _send_error_json(self, exc: Exception, status: int = 400):
-        if isinstance(exc, (ValueError, KeyError, TypeError)):
+        if isinstance(exc, StaleRowError):
+            self._send_json({'error': 'stale', 'server_row': exc.server_row}, status=409)
+        elif isinstance(exc, (ValueError, KeyError, TypeError)):
             self._send_json({'error': str(exc)}, status=400)
         else:
             logger.error("Unhandled API error: %s\n%s", exc, traceback.format_exc())
@@ -203,10 +267,51 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 self._handle_api_get(path, query)
             except Exception as exc:
                 self._send_error_json(exc)
+        elif path == '/manifest.json':
+            self._serve_dynamic_manifest()
+        elif path == '/sw.js':
+            self._serve_dynamic_sw()
         else:
             if path in ('/', ''):
                 self.path = '/index.html'
             super().do_GET()
+
+    def _serve_dynamic_manifest(self):
+        manifest_path = os.path.join(STATIC_DIR, 'manifest.json')
+        with open(manifest_path, 'r', encoding='utf-8') as f:
+            manifest = json.load(f)
+        base_url = get_public_base_url(self.headers)
+        parsed = urllib.parse.urlparse(base_url)
+        prefix = parsed.path.rstrip('/')
+        scope = (prefix + '/') if prefix else '/'
+        manifest['scope'] = scope
+        manifest['start_url'] = scope
+        manifest['id'] = base_url + '/'
+        body = json.dumps(manifest, indent=2, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/manifest+json; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _serve_dynamic_sw(self):
+        sw_path = os.path.join(STATIC_DIR, 'sw.js')
+        with open(sw_path, 'r', encoding='utf-8') as f:
+            sw_text = f.read()
+        base_url = get_public_base_url(self.headers)
+        digest = hashlib.sha256(base_url.encode('utf-8')).hexdigest()[:10]
+        sw_text = re.sub(
+            r"const CACHE_NAME\s*=\s*['\"][^'\"]+['\"];",
+            f"const CACHE_NAME = 'nms-flora-cache-{digest}-v6';",
+            sw_text,
+            count=1,
+        )
+        body = sw_text.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/javascript; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
@@ -249,6 +354,8 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 reason=data.get('reason', ''),
                 apply_reduction=True,
                 operator=data.get('operator', 'OPERATOR'),
+                expected_row_version=data.get('row_version', data.get('expected_row_version')),
+                expected_line_version=data.get('line_row_version', data.get('expected_line_version')),
             )
             self._send_json({'success': True, 'transaction': res})
         except Exception as exc:
@@ -265,7 +372,11 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             if action != 'acknowledge' or not tx_id:
                 self.send_error(404, "Endpoint not found")
                 return
-            success = self.db.acknowledge_bill(tx_id, data.get('acknowledged_by', 'OPERATOR_ACK'))
+            success = self.db.acknowledge_bill(
+                tx_id,
+                data.get('acknowledged_by', 'OPERATOR_ACK'),
+                expected_row_version=data.get('row_version', data.get('expected_row_version')),
+            )
             self._send_json({'success': success, 'transaction_id': tx_id})
         except Exception as exc:
             self._send_error_json(exc)
@@ -301,7 +412,14 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'server_time': now_iso(),
                 'timezone': timezone_name(),
                 'dual_storage': bool(getattr(self.db, 'mirror', None)),
+                'startup_health': getattr(self.db, 'startup_health', None),
             })
+
+        elif path == '/api/backup/status':
+            self._send_json(self._backup().status())
+
+        elif path == '/api/reminders/status':
+            self._send_json(self._reminder().status())
 
         elif path == '/api/server-time':
             current = now()
@@ -363,27 +481,28 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                     except Exception:
                         pass
 
+            public_url = (os.environ.get('NMS_FLORA_PUBLIC_URL') or '').strip().rstrip('/')
+            if public_url and not public_url.startswith(('http://', 'https://')):
+                public_url = 'https://' + public_url
+            canonical_url = public_url or get_public_base_url(self.headers)
+            if not tunnel_url and public_url:
+                tunnel_url = public_url
+
             self._send_json({
                 'lan_ips': ips,
                 'port': port,
-                'urls': [f'http://{ip}:{port}' for ip in ips],
+                'urls': [public_url] if public_url else [f'http://{ip}:{port}' for ip in ips],
                 'local_url': f'http://localhost:{port}',
                 'hostname': socket.gethostname(),
                 'tunnel_url': tunnel_url,
+                'public_url': public_url or canonical_url,
+                'canonical_base_url': canonical_url,
             })
 
         elif path == '/api/system/qrcode':
             text = query.get('text', [''])[0].strip()
             if not text:
-                port = int(os.environ.get('PORT', 8080))
-                try:
-                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-                    s.connect(('8.8.8.8', 80))
-                    lan = s.getsockname()[0]
-                    s.close()
-                except Exception:
-                    lan = 'localhost'
-                text = f"http://{lan}:{port}"
+                text = get_public_base_url(self.headers)
             from core.qr_svg import generate_qr_svg
             try:
                 svg_content = generate_qr_svg(text)
@@ -501,12 +620,53 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(rows)
 
         elif path in ('/api/cycle/status', '/api/dispatch/status'):
-            self._send_json(self.dispatch.status())
+            self._send_json(self._dispatch().status())
 
         elif path == '/api/cycle/dispatches':
             self._send_json(
-                self.dispatch.list_dispatches(query.get('cycle_key', [None])[0])
+                self._dispatch().list_dispatches(query.get('cycle_key', [None])[0])
             )
+
+        elif path == '/api/cycle/print-pack':
+            cycle_key = (query.get('cycle_key', [''])[0] or '').strip()
+            if not cycle_key:
+                raise ValueError("cycle_key is required.")
+            mark_printed = str(query.get('mark_printed', ['1'])[0]).strip() != '0'
+            pdf_bytes, filename, _count, _renderer = self._dispatch().build_print_pack_pdf(
+                cycle_key, mark_printed=mark_printed
+            )
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/pdf')
+            self.send_header('Content-Disposition', f'inline; filename="{filename}"')
+            self.send_header('Content-Length', str(len(pdf_bytes)))
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            self.wfile.write(pdf_bytes)
+            return
+
+        elif path == '/api/owner/notifications':
+            include_read = str(query.get('all', ['0'])[0]).strip() == '1'
+            self._send_json(self._dispatch().list_owner_notifications(include_read=include_read))
+
+        elif path == '/api/messaging/costs':
+            month_val = query.get('month', [''])[0].strip() or None
+            self._send_json(self._dispatch().get_monthly_messaging_costs(month_val))
+
+        elif path == '/api/webhooks/whatsapp':
+            mode = query.get('hub.mode', [''])[0]
+            token = query.get('hub.verify_token', [''])[0]
+            challenge = query.get('hub.challenge', [''])[0]
+            expected = os.environ.get('NMS_FLORA_WHATSAPP_VERIFY_TOKEN', '').strip()
+            if mode == 'subscribe' and (not expected or token == expected):
+                body = challenge.encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/plain; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.send_error(403, "Webhook verification failed")
+            return
 
         elif path.startswith('/api/cycle/dispatch/'):
             parts = [p for p in path.split('/') if p]
@@ -514,7 +674,7 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             if not dispatch_id:
                 raise ValueError("dispatch_id is required.")
             if len(parts) >= 5 and parts[4] == 'pdf':
-                data, filename, _sha = self.dispatch.download_pdf(dispatch_id)
+                data, filename, _sha = self._dispatch().download_pdf(dispatch_id)
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/pdf')
                 self.send_header(
@@ -525,7 +685,7 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
             else:
-                self._send_json(self.dispatch.get_dispatch(dispatch_id))
+                self._send_json(self._dispatch().get_dispatch(dispatch_id))
 
         elif path == '/api/flowers':
             q = query.get('q', [''])[0].strip().lower()
@@ -864,6 +1024,8 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                     target_id = op.get('transaction_id')
                     real_id = id_map.get(target_id, target_id)
                     p = op.get('payload', {})
+                    expected_rv = op.get('row_version', op.get('expected_row_version', p.get('row_version', p.get('expected_row_version'))))
+                    expected_lv = op.get('line_row_version', op.get('expected_line_version', p.get('line_row_version', p.get('expected_line_version'))))
                     self.db.update_transaction_entry(
                         transaction_id=real_id,
                         serial_no=p.get('serial_no') or p.get('dealer_serial_no'),
@@ -876,13 +1038,21 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                         apply_reduction=True,
                         operator=p.get('operator', f"SYNC:{client_id}"),
                         reason=op.get('reason') or p.get('reason') or 'Offline update sync',
+                        expected_row_version=expected_rv,
+                        expected_line_version=expected_lv,
                     )
                     processed_count += 1
                 elif action == 'VOID':
                     target_id = op.get('transaction_id')
                     real_id = id_map.get(target_id, target_id)
                     reason = op.get('reason') or 'Offline void sync'
-                    self.db.void_transaction(real_id, operator=f"SYNC:{client_id}", reason=reason)
+                    expected_rv = op.get('row_version', op.get('expected_row_version'))
+                    self.db.void_transaction(
+                        real_id,
+                        operator=f"SYNC:{client_id}",
+                        reason=reason,
+                        expected_row_version=expected_rv,
+                    )
                     processed_count += 1
             sync_info = self.db.get_sync_state()
             self._send_json({
@@ -912,6 +1082,8 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 reason=data.get('reason', ''),
                 apply_reduction=True,
                 operator=data.get('operator', 'OPERATOR'),
+                expected_row_version=data.get('row_version', data.get('expected_row_version')),
+                expected_line_version=data.get('line_row_version', data.get('expected_line_version')),
             )
             self._send_json({'success': True, 'transaction': res})
 
@@ -1002,11 +1174,33 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 raise ValueError("Local mirror is not available.")
             self._send_json({'success': True, 'mirror': mirror.force_snapshot()})
 
+        elif path == '/api/webhooks/whatsapp':
+            res = self._dispatch().ingest_whatsapp_webhook(data)
+            self._send_json(res)
+
+        elif path == '/api/cycle/mark-printed':
+            res = self._dispatch().mark_printed(
+                cycle_key=(data.get('cycle_key') or '').strip() or None,
+                dispatch_ids=data.get('dispatch_ids'),
+                actor=data.get('actor') or 'OWNER',
+            )
+            self._send_json(res)
+
+        elif path == '/api/owner/notifications/ack':
+            notif_id = (data.get('notification_id') or '').strip()
+            if not notif_id:
+                raise ValueError("notification_id is required.")
+            self._send_json(
+                self._dispatch().acknowledge_notification(
+                    notif_id, actor=data.get('actor') or 'OWNER'
+                )
+            )
+
         elif path == '/api/cycle/dispatch':
             cycle_key = (data.get('cycle_key') or '').strip() or None
             if cycle_key:
                 parse_cycle_key(cycle_key)
-            result = self.dispatch.freeze_cycle(
+            result = self._dispatch().freeze_cycle(
                 cycle_key,
                 triggered_by=data.get('triggered_by') or 'OWNER',
                 dispatch=bool(data.get('send', True)),
@@ -1017,10 +1211,10 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             dispatch_id = (data.get('dispatch_id') or '').strip()
             cycle_key = (data.get('cycle_key') or '').strip() or None
             if dispatch_id:
-                result = self.dispatch.retry_dispatch(dispatch_id)
+                result = self._dispatch().retry_dispatch(dispatch_id)
             elif cycle_key:
                 parse_cycle_key(cycle_key)
-                result = self.dispatch.dispatch_pending(
+                result = self._dispatch().dispatch_pending(
                     cycle_key, force=bool(data.get('force', True))
                 )
             else:
@@ -1049,7 +1243,8 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 actor=data.get('actor') or 'OWNER',
             )
             # Synchronize updated phone to cycle_dispatches table
-            if self.dispatch:
+            dispatch_mgr = self._dispatch()
+            if dispatch_mgr:
                 norm = normalize_phone(phone_val)
                 def update_cd(conn):
                     c = conn.cursor()
@@ -1060,21 +1255,21 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 self.db.run_write(update_cd)
 
             dispatch_result = None
-            if bool(data.get('send', False)) and self.dispatch:
+            if bool(data.get('send', False)) and dispatch_mgr:
                 cycle_key = (data.get('cycle_key') or '').strip() or None
                 if cycle_key:
                     try:
-                        self.dispatch.freeze_cycle(
+                        dispatch_mgr.freeze_cycle(
                             cycle_key,
                             triggered_by=data.get('actor') or 'OWNER',
                             dispatch=False,
                         )
                     except Exception:
                         pass
-                dispatches = self.dispatch.list_dispatches(cycle_key)
+                dispatches = dispatch_mgr.list_dispatches(cycle_key)
                 for d in dispatches.get('dispatches', []):
                     if d.get('dealer_id') == dealer_id and d.get('status') != 'SENT':
-                        dispatch_result = self.dispatch.retry_dispatch(d['dispatch_id'])
+                        dispatch_result = dispatch_mgr.retry_dispatch(d['dispatch_id'])
                         break
             self._send_json({
                 'success': True,
@@ -1086,15 +1281,16 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
             cycle_key = (data.get('cycle_key') or '').strip() or None
             if cycle_key:
                 parse_cycle_key(cycle_key)
-            freeze_res = self.dispatch.freeze_cycle(
+            dispatch_mgr = self._dispatch()
+            freeze_res = dispatch_mgr.freeze_cycle(
                 cycle_key,
                 triggered_by=data.get('triggered_by') or 'OWNER',
                 dispatch=False,
             )
-            dispatch_res = self.dispatch.dispatch_pending(
+            dispatch_res = dispatch_mgr.dispatch_pending(
                 cycle_key, force=bool(data.get('force', False))
             )
-            dispatches = self.dispatch.list_dispatches(cycle_key)
+            dispatches = dispatch_mgr.list_dispatches(cycle_key)
             self._send_json({
                 'success': True,
                 'cycle_key': cycle_key,
@@ -1102,6 +1298,15 @@ class NMSFloraHandler(http.server.SimpleHTTPRequestHandler):
                 'dispatch': dispatch_res,
                 'dispatches': dispatches.get('dispatches', []),
             })
+
+        elif path == '/api/backup/run':
+            res = self._backup().run_backup_once(
+                triggered_by=data.get('triggered_by', 'MANUAL')
+            )
+            self._send_json(res)
+
+        elif path == '/api/reminders/check':
+            self._send_json(self._reminder().check_and_send())
 
         elif path == '/api/data/purge-old':
             # Permanently disabled. Returning 410 makes the removal explicit.
@@ -1138,6 +1343,19 @@ def _lan_addresses(port: int):
 def run_server(port=PORT):
     import time
 
+    try:
+        preflight = validate_preflight_env()
+        if not preflight["ok"]:
+            logger.warning(
+                "Pre-flight check (non-strict): missing=%s invalid=%s",
+                preflight["missing"],
+                preflight["invalid"],
+            )
+    except PreflightConfigError as exc:
+        logger.error("%s", exc)
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+
     ThreadingHTTPServer.allow_reuse_address = True
     ThreadingHTTPServer.daemon_threads = True
 
@@ -1147,7 +1365,11 @@ def run_server(port=PORT):
     archive = ArchiveManager(db, archive_dir=ARCHIVE_DIR)
     approvals = ApprovalManager(db)
     dispatch = CycleDispatchManager(db)
+    backup = NightlyBackupManager(db, archive_dir=ARCHIVE_DIR)
+    reminder = DailyReminderManager(db)
     start_dispatch_scheduler(dispatch)
+    start_backup_scheduler(backup)
+    start_daily_reminder_scheduler(reminder)
 
     while True:
         try:
@@ -1156,6 +1378,8 @@ def run_server(port=PORT):
                 httpd.archive = archive
                 httpd.approvals = approvals
                 httpd.dispatch = dispatch
+                httpd.backup = backup
+                httpd.reminder = reminder
                 print(f"NMS Flora Web Server running on http://localhost:{port}")
                 print(f"Database:     {DB_FILE}")
                 print(f"Local mirror: {LOCAL_DIR}")

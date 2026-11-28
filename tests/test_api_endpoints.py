@@ -456,6 +456,173 @@ class TestAPIEndpoints(unittest.TestCase):
             cur.execute("SELECT COUNT(*) FROM transactions WHERE party_name_snapshot = 'MOHAN FLOWER TRADERS'")
             self.assertEqual(cur.fetchone()[0], 1)
 
+    def test_backup_endpoints_and_stale_conflict(self):
+        """Verifies /api/backup/status, /api/backup/run, and HTTP 409 stale row conflict."""
+        st, status_res, _ = self._call_handler('GET', '/api/backup/status')
+        self.assertEqual(st, 200)
+        self.assertIn('enabled', status_res)
+        self.assertIn('schedule_ist', status_res)
+
+        st_run, run_res, _ = self._call_handler('POST', '/api/backup/run', {'triggered_by': 'API_TEST'})
+        self.assertEqual(st_run, 200)
+        self.assertTrue(run_res['ok'])
+        self.assertTrue(run_res['integrity']['ok'])
+
+        # Optimistic concurrency HTTP 409 check on PUT
+        st_tx, tx_res, _ = self._call_handler('POST', '/api/transactions', {
+            'dealer_id': self.did,
+            'flower_id': self.fid,
+            'transaction_date': '2026-11-28',
+            'quantity': '20',
+            'rate': 100.0,
+        })
+        self.assertEqual(st_tx, 200)
+        tx_id = tx_res['transaction_id']
+
+        st_409, conflict_res, _ = self._call_handler('PUT', f'/api/transactions/{tx_id}', {
+            'quantity': '25',
+            'rate': 110.0,
+            'row_version': 99,
+            'reason': 'Mismatch test',
+        })
+        self.assertEqual(st_409, 409)
+        self.assertEqual(conflict_res['error'], 'stale')
+        self.assertEqual(conflict_res['server_row']['transaction']['row_version'], 1)
+
+    def test_cycle_print_pack_mark_printed_and_owner_notifications(self):
+        """Verifies GET /api/cycle/print-pack, POST /api/cycle/mark-printed, and /api/owner/notifications*."""
+        old_env = os.environ.get('NMS_FLORA_PDF_ENGINE')
+        os.environ['NMS_FLORA_PDF_ENGINE'] = 'builtin'
+        try:
+            self._call_handler('POST', '/api/transactions', {
+                'dealer_id': self.did,
+                'flower_id': self.fid,
+                'transaction_date': '2026-10-05',
+                'quantity': '30',
+                'rate': 120.0,
+            })
+            st_freeze, _freeze_res, _ = self._call_handler('POST', '/api/cycle/dispatch', {
+                'cycle_key': '2026-10-H1',
+                'send': False,
+                'triggered_by': 'OWNER',
+            })
+            self.assertEqual(st_freeze, 200)
+
+            # Dispatches expose print_status = NOT_PRINTED
+            st_list, list_res, _ = self._call_handler('GET', '/api/cycle/dispatches?cycle_key=2026-10-H1')
+            self.assertEqual(st_list, 200)
+            self.assertEqual(list_res['dispatches'][0]['print_status'], 'NOT_PRINTED')
+
+            # Owner notifications show cycle_ready unread
+            st_n, n_res, _ = self._call_handler('GET', '/api/owner/notifications')
+            self.assertEqual(st_n, 200)
+            self.assertGreaterEqual(n_res['unread_count'], 1)
+
+            # Print-pack returns merged A4 PDF and marks PRINTED
+            st_pdf, pdf_body, pdf_hdrs = self._call_handler('GET', '/api/cycle/print-pack?cycle_key=2026-10-H1')
+            self.assertEqual(st_pdf, 200)
+            self.assertEqual(pdf_hdrs.get('Content-Type'), 'application/pdf')
+            raw_pdf = pdf_body.encode('latin-1') if isinstance(pdf_body, str) else pdf_body
+            self.assertTrue(raw_pdf.startswith(b'%PDF-'))
+
+            st_list2, list_res2, _ = self._call_handler('GET', '/api/cycle/dispatches?cycle_key=2026-10-H1')
+            self.assertEqual(st_list2, 200)
+            self.assertEqual(list_res2['dispatches'][0]['print_status'], 'PRINTED')
+
+            # Explicit mark-printed and notification ack endpoints work
+            st_mp, mp_res, _ = self._call_handler('POST', '/api/cycle/mark-printed', {
+                'cycle_key': '2026-10-H1', 'actor': 'OWNER',
+            })
+            self.assertEqual(st_mp, 200)
+            self.assertTrue(mp_res['success'])
+
+            st_ack, ack_res, _ = self._call_handler('POST', '/api/owner/notifications/ack', {
+                'notification_id': 'cycle_ready:2026-10-H1', 'actor': 'OWNER',
+            })
+            self.assertEqual(st_ack, 200)
+            self.assertEqual(ack_res['status'], 'DISMISSED')
+        finally:
+            if old_env is None:
+                os.environ.pop('NMS_FLORA_PDF_ENGINE', None)
+            else:
+                os.environ['NMS_FLORA_PDF_ENGINE'] = old_env
+
+    def test_whatsapp_webhook_and_messaging_costs_endpoints(self):
+        """Verifies GET/POST /api/webhooks/whatsapp and GET /api/messaging/costs."""
+        old_vt = os.environ.get('NMS_FLORA_WHATSAPP_VERIFY_TOKEN')
+        os.environ['NMS_FLORA_WHATSAPP_VERIFY_TOKEN'] = 'nms_verify_secret'
+        try:
+            st_v, challenge, _ = self._call_handler(
+                'GET',
+                '/api/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=nms_verify_secret&hub.challenge=CHALLENGE_OK',
+            )
+            self.assertEqual(st_v, 200)
+            self.assertEqual(challenge, 'CHALLENGE_OK')
+
+            st_wh, wh_res, _ = self._call_handler('POST', '/api/webhooks/whatsapp', {
+                'entry': [{
+                    'changes': [{
+                        'value': {
+                            'statuses': [{
+                                'id': 'wamid.api.test1',
+                                'status': 'delivered',
+                                'recipient_id': '919894233617',
+                                'pricing': {'billable': True, 'pricing_model': 'PMP', 'category': 'utility'},
+                            }]
+                        }
+                    }]
+                }]
+            })
+            self.assertEqual(st_wh, 200)
+            self.assertEqual(wh_res['costs_logged'], 1)
+
+            st_cost, cost_res, _ = self._call_handler('GET', '/api/messaging/costs')
+            self.assertEqual(st_cost, 200)
+            self.assertEqual(cost_res['total_messages'], 1)
+            self.assertGreater(cost_res['total_cost'], 0)
+        finally:
+            if old_vt is None:
+                os.environ.pop('NMS_FLORA_WHATSAPP_VERIFY_TOKEN', None)
+            else:
+                os.environ['NMS_FLORA_WHATSAPP_VERIFY_TOKEN'] = old_vt
+
+    def test_daily_reminder_endpoints(self):
+        """Verifies GET /api/reminders/status and POST /api/reminders/check."""
+        st, status_res, _ = self._call_handler('GET', '/api/reminders/status')
+        self.assertEqual(st, 200)
+        self.assertIn('slots', status_res)
+        self.assertEqual(status_res['slots'], ['10:00', '20:00'])
+
+        st_chk, chk_res, _ = self._call_handler('POST', '/api/reminders/check', {})
+        self.assertEqual(st_chk, 200)
+        self.assertIn('enabled', chk_res)
+
+    def test_public_url_network_qr_manifest_and_sw_endpoints(self):
+        """Verifies NMS_FLORA_PUBLIC_URL propagates to /api/system/network, /api/system/qrcode, /manifest.json, /sw.js."""
+        old_pub = os.environ.get('NMS_FLORA_PUBLIC_URL')
+        os.environ['NMS_FLORA_PUBLIC_URL'] = 'https://hosur.nmsflora.example/mandi'
+        try:
+            st_net, net_res, _ = self._call_handler('GET', '/api/system/network')
+            self.assertEqual(st_net, 200)
+            self.assertEqual(net_res['public_url'], 'https://hosur.nmsflora.example/mandi')
+
+            st_qr, qr_svg, _ = self._call_handler('GET', '/api/system/qrcode')
+            self.assertEqual(st_qr, 200)
+            self.assertTrue(str(qr_svg).startswith('<svg'))
+
+            st_man, man_res, _ = self._call_handler('GET', '/manifest.json')
+            self.assertEqual(st_man, 200)
+            self.assertEqual(man_res['scope'], '/mandi/')
+
+            st_sw, sw_js, _ = self._call_handler('GET', '/sw.js')
+            self.assertEqual(st_sw, 200)
+            self.assertIn('nms-flora-cache-', sw_js)
+        finally:
+            if old_pub is None:
+                os.environ.pop('NMS_FLORA_PUBLIC_URL', None)
+            else:
+                os.environ['NMS_FLORA_PUBLIC_URL'] = old_pub
+
 
 if __name__ == '__main__':
     unittest.main()

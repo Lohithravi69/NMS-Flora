@@ -1,0 +1,117 @@
+name: Release & Deploy NMS Flora
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    name: Full Pytest Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Run Full Test Suite (pytest)
+        env:
+          NMS_FLORA_PDF_ENGINE: builtin
+        run: pytest -v tests/
+
+  build-and-push:
+    name: Build & Push Container Image
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          IMAGE_NAME="ghcr.io/${{ github.repository }}"
+          IMAGE_NAME="${IMAGE_NAME,,}"
+          echo "image_name=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_NAME}:${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./cloud/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_tag }}
+            ${{ steps.meta.outputs.image_name }}:latest
+
+  deploy-and-smoke-test:
+    name: Deploy to Render & Post-Deploy Smoke Test
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "ERROR: RENDER_DEPLOY_HOOK_URL secret is required." >&2
+            exit 1
+          fi
+          curl -fsSL -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+      - name: Post-Deploy Smoke Test (/api/health, /api/server-time, /api/stats)
+        env:
+          BASE_URL: ${{ secrets.NMS_FLORA_PUBLIC_URL }}
+        run: |
+          if [ -z "$BASE_URL" ]; then
+            echo "ERROR: NMS_FLORA_PUBLIC_URL secret is required for smoke test." >&2
+            exit 1
+          fi
+          BASE_URL="${BASE_URL%/}"
+          echo "Waiting for ${BASE_URL}/api/health..."
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS "${BASE_URL}/api/health" >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "ERROR: Service did not become healthy in time." >&2
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json, os, urllib.request
+          base = os.environ["BASE_URL"].rstrip("/")
+          for ep in ("/api/health", "/api/server-time", "/api/stats"):
+              with urllib.request.urlopen(base + ep, timeout=15) as resp:
+                  assert resp.status == 200, f"{ep} returned {resp.status}"
+                  data = json.loads(resp.read().decode("utf-8"))
+                  print(ep, "OK ->", data)
+          PY

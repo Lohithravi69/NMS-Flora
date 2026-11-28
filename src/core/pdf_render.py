@@ -737,3 +737,183 @@ def render_cycle_bill_pdf(payload: Dict[str, Any]) -> Tuple[bytes, str]:
     except Exception:
         pass
     return _render_builtin(payload), 'builtin'
+
+
+def _draw_half_slip_header(
+    x_left: float,
+    x_right: float,
+    payload: Dict[str, Any],
+    continued: bool = False,
+) -> str:
+    dealer = payload.get('dealer') or {}
+    y_top = 560.0
+    out = [
+        _text(x_left, y_top, 'NMS FLORA', size=12, bold=True),
+        _right(x_right, y_top, f"Bill #{payload.get('bill_no') or '-'}", size=9.5, bold=True),
+        _text(x_left, y_top - 12, 'Wholesale Flower Mandi, Hosur', size=7.2),
+        _right(x_right, y_top - 12, str(payload.get('cycle_display') or payload.get('cycle_key') or ''), size=7.2),
+        _rule(x_left, y_top - 18, x_right, gray=0.2, width=0.8),
+        _text(x_left, y_top - 30, f"Dealer: {dealer.get('dealer_name') or 'UNKNOWN'}", size=8.5, bold=True),
+        _right(
+            x_right,
+            y_top - 30,
+            'CONT.' if continued else f"{payload.get('period_start', '')}..{payload.get('period_end', '')}",
+            size=7.5,
+            bold=continued,
+        ),
+    ]
+    y_hdr = y_top - 46
+    out.append(_rule(x_left, y_hdr + 9, x_right, gray=0.35, width=0.6))
+    out.append(_text(x_left + 2, y_hdr, '#', size=7.2, bold=True))
+    out.append(_text(x_left + 18, y_hdr, 'Date', size=7.2, bold=True))
+    out.append(_text(x_left + 68, y_hdr, 'Cd', size=7.2, bold=True))
+    out.append(_text(x_left + 88, y_hdr, 'Variety', size=7.2, bold=True))
+    out.append(_right(x_left + 225, y_hdr, 'Gross', size=7.2, bold=True))
+    out.append(_right(x_left + 258, y_hdr, 'Less', size=7.2, bold=True))
+    out.append(_right(x_left + 294, y_hdr, 'Net', size=7.2, bold=True))
+    out.append(_right(x_left + 334, y_hdr, 'Rate', size=7.2, bold=True))
+    out.append(_right(x_right - 2, y_hdr, 'Amount', size=7.2, bold=True))
+    out.append(_rule(x_left, y_hdr - 5, x_right, gray=0.35, width=0.6))
+    return ''.join(out)
+
+
+def _draw_half_slip_row(x_left: float, x_right: float, y: float, idx: int, item: Dict[str, Any]) -> str:
+    variety = str(item.get('flower') or '')[:18]
+    return (
+        _text(x_left + 2, y, str(idx), size=7.2)
+        + _text(x_left + 18, y, str(item.get('date') or '')[-5:], size=7.2)
+        + _text(x_left + 68, y, str(item.get('code') or '')[:3], size=7.2, bold=True)
+        + _text(x_left + 88, y, variety, size=7.2)
+        + _right(x_left + 225, y, f"{float(item.get('gross') or 0):.1f}", size=7.2)
+        + _right(x_left + 258, y, f"{float(item.get('less') or 0):.1f}", size=7.2)
+        + _right(x_left + 294, y, f"{float(item.get('net') or 0):.1f}", size=7.2)
+        + _right(x_left + 334, y, f"{float(item.get('rate') or 0):.0f}", size=7.2)
+        + _right(x_right - 2, y, _money(item.get('amount')), size=7.2, bold=True)
+        + _rule(x_left, y - 4, x_right, gray=0.88, width=0.3)
+    )
+
+
+def _draw_half_slip_totals(x_left: float, x_right: float, y: float, payload: Dict[str, Any]) -> str:
+    totals = payload.get('totals') or {}
+    return (
+        _rule(x_left, y + 6, x_right, gray=0.25, width=0.7)
+        + _text(x_left + 2, y - 6, f"Net: {_qty(totals.get('net'))} kg", size=8, bold=True)
+        + _right(x_right - 2, y - 6, f"TOTAL: Rs. {_money(totals.get('amount'))}", size=9, bold=True)
+        + _text(x_left + 2, 32, f"SHA-256 {str(payload.get('payload_sha256') or '')[:20]}", size=6.2)
+    )
+
+
+def render_cycle_print_pack_pdf(payloads: List[Dict[str, Any]]) -> Tuple[bytes, str]:
+    """Renders all dealer bills into ONE duplex-safe A4 landscape print pack PDF.
+
+    Dealers are paired 2-per-A4 sheet (left & right slips). Each dealer pair
+    occupies an even number of pages (inserting a duplex blank back page when
+    a pair takes an odd number of sheets) so double-sided printing never mixes
+    one dealer pair onto the back of another.
+    """
+    writer = _PdfWriter()
+    catalog = writer.reserve()
+    pages_obj = writer.reserve()
+    font_regular = writer.add(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
+        b"/Encoding /WinAnsiEncoding >>"
+    )
+    font_bold = writer.add(
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold "
+        b"/Encoding /WinAnsiEncoding >>"
+    )
+
+    page_w = A4_HEIGHT  # 841.89 pt (A4 landscape)
+    page_h = A4_WIDTH   # 595.28 pt
+    mid_x = page_w / 2.0
+    left_bounds = (22.0, mid_x - 14.0)
+    right_bounds = (mid_x + 14.0, page_w - 22.0)
+    rows_per_page = 24
+
+    def _paginate(payload: Dict[str, Any]) -> List[List[Dict[str, Any]]]:
+        items = payload.get('items') or []
+        if not items:
+            return [[]]
+        return [items[i:i + rows_per_page] for i in range(0, len(items), rows_per_page)]
+
+    def _add_page(content: str) -> int:
+        stream = content.encode('latin-1', errors='replace')
+        c_obj = writer.add(
+            f"<< /Length {len(stream)} >>\nstream\n".encode('ascii')
+            + stream
+            + b"\nendstream"
+        )
+        return writer.add(
+            (
+                f"<< /Type /Page /Parent {pages_obj} 0 R "
+                f"/MediaBox [0 0 {page_w:.2f} {page_h:.2f}] "
+                f"/Resources << /Font << /F1 {font_regular} 0 R "
+                f"/F2 {font_bold} 0 R >> >> "
+                f"/Contents {c_obj} 0 R >>"
+            ).encode('ascii')
+        )
+
+    page_refs: List[int] = []
+    ordered = sorted(
+        list(payloads or []),
+        key=lambda p: ((p.get('dealer') or {}).get('dealer_name') or '').upper(),
+    )
+
+    for idx in range(0, len(ordered), 2):
+        pair = ordered[idx:idx + 2]
+        left_payload = pair[0]
+        right_payload = pair[1] if len(pair) > 1 else None
+
+        left_pages = _paginate(left_payload)
+        right_pages = _paginate(right_payload) if right_payload else []
+        pair_page_count = max(len(left_pages), len(right_pages) or 1)
+
+        left_row_no = 1
+        right_row_no = 1
+        for p_i in range(pair_page_count):
+            # Center fold/cut divider
+            content = (
+                f"q 0.65 G 0.5 w [4 4] 0 d {mid_x:.2f} 20 m {mid_x:.2f} {page_h - 20:.2f} l S Q\n"
+            )
+            if p_i < len(left_pages):
+                content += _draw_half_slip_header(left_bounds[0], left_bounds[1], left_payload, continued=(p_i > 0))
+                y = 496.0
+                for item in left_pages[p_i]:
+                    content += _draw_half_slip_row(left_bounds[0], left_bounds[1], y, left_row_no, item)
+                    left_row_no += 1
+                    y -= 15.0
+                if p_i == len(left_pages) - 1:
+                    content += _draw_half_slip_totals(left_bounds[0], left_bounds[1], y - 6, left_payload)
+
+            if right_payload and p_i < len(right_pages):
+                content += _draw_half_slip_header(right_bounds[0], right_bounds[1], right_payload, continued=(p_i > 0))
+                y = 496.0
+                for item in right_pages[p_i]:
+                    content += _draw_half_slip_row(right_bounds[0], right_bounds[1], y, right_row_no, item)
+                    right_row_no += 1
+                    y -= 15.0
+                if p_i == len(right_pages) - 1:
+                    content += _draw_half_slip_totals(right_bounds[0], right_bounds[1], y - 6, right_payload)
+
+            page_refs.append(_add_page(content))
+
+        # Duplex safety: pad odd page count so next dealer pair always starts on front sheet
+        if pair_page_count % 2 == 1:
+            blank = (
+                _text(36, page_h / 2.0 + 8, 'DUPLEX BACK SHEET - INTENTIONALLY BLANK', size=10, bold=True)
+                + _text(36, page_h / 2.0 - 8, 'Next dealer pair begins on the front of the next A4 sheet.', size=8)
+            )
+            page_refs.append(_add_page(blank))
+
+    if not page_refs:
+        empty = _text(36, page_h - 60, 'No dealer bills available for this cycle.', size=12, bold=True)
+        page_refs.append(_add_page(empty))
+        page_refs.append(_add_page(_text(36, page_h / 2.0, 'DUPLEX BACK SHEET', size=9)))
+
+    writer.set(catalog, f"<< /Type /Catalog /Pages {pages_obj} 0 R >>".encode('ascii'))
+    kids = ' '.join(f"{ref} 0 R" for ref in page_refs)
+    writer.set(
+        pages_obj,
+        f"<< /Type /Pages /Kids [{kids}] /Count {len(page_refs)} >>".encode('ascii'),
+    )
+    return writer.build(catalog), 'builtin_print_pack'

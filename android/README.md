@@ -35,10 +35,14 @@ cd android
 
 # Release APK
 ./gradlew assembleRelease
+
+# Release Android App Bundle (.aab)
+./gradlew bundleRelease
 ```
-The compiled APK will be located at:
+The compiled artifacts will be located at:
 - `android/app/build/outputs/apk/debug/app-debug.apk`
 - `android/app/build/outputs/apk/release/app-release-unsigned.apk`
+- `android/app/build/outputs/bundle/release/app-release.aab`
 
 ### Building via Android Studio:
 1. Open Android Studio.

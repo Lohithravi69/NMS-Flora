@@ -30,12 +30,28 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from typing import Any, Dict, Optional
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("nms_flora.whatsapp")
 
 DEFAULT_API_VERSION = 'v21.0'
 GRAPH_ROOT = 'https://graph.facebook.com'
+DEFAULT_UTILITY_TEMPLATE = 'bill_cycle_statement'
+DEFAULT_REMINDER_TEMPLATE = 'daily_entry_reminder'
+
+
+def format_cycle_label(cycle_key: str) -> str:
+    """Formats '2026-11-H1' into human-readable 'Nov H1'."""
+    parts = str(cycle_key or '').strip().split('-')
+    if len(parts) == 3:
+        try:
+            dt = datetime(int(parts[0]), int(parts[1]), 1)
+            return f"{dt.strftime('%b')} {parts[2]}"
+        except ValueError:
+            pass
+    return str(cycle_key or '')
 
 
 class WhatsAppError(RuntimeError):
@@ -232,3 +248,180 @@ class WhatsAppCloudSender:
             'message_id': message_id,
             'media_id': media_id,
         }
+
+    def upload_media(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        media_type: str = 'document',
+    ) -> str:
+        """Uploads media to WhatsApp Cloud API POST /media and returns media_id."""
+        if not self.configured:
+            raise WhatsAppError(
+                "WhatsApp Cloud API is not configured. Set "
+                "NMS_FLORA_WHATSAPP_TOKEN and NMS_FLORA_WHATSAPP_PHONE_ID."
+            )
+        base = f"{GRAPH_ROOT}/{self.api_version}/{self.phone_id}"
+        safe_name = re.sub(r'[^A-Za-z0-9._-]+', '_', filename or 'bill.pdf')
+        if not safe_name.lower().endswith('.pdf'):
+            safe_name += '.pdf'
+        media = self.transport.post_multipart(
+            f"{base}/media",
+            self._headers(),
+            {'messaging_product': 'whatsapp', 'type': media_type},
+            'file',
+            safe_name,
+            file_bytes,
+        )
+        media_id = media.get('id') if isinstance(media, dict) else None
+        if not media_id:
+            raise WhatsAppError("WhatsApp did not return a media id for the file.")
+        return str(media_id)
+
+    def send_text(self, recipient: str, body: str) -> Dict[str, Any]:
+        """Sends a text message via WhatsApp Cloud API (e.g. owner failure alerts)."""
+        if not self.configured:
+            raise WhatsAppError(
+                "WhatsApp Cloud API is not configured. Set "
+                "NMS_FLORA_WHATSAPP_TOKEN and NMS_FLORA_WHATSAPP_PHONE_ID."
+            )
+        to = normalize_phone(recipient)
+        if not to:
+            raise WhatsAppError("Recipient WhatsApp number is missing or invalid.")
+        base = f"{GRAPH_ROOT}/{self.api_version}/{self.phone_id}"
+        payload = {
+            'messaging_product': 'whatsapp',
+            'recipient_type': 'individual',
+            'to': to,
+            'type': 'text',
+            'text': {'preview_url': False, 'body': (body or '')[:4096]},
+        }
+        response = self.transport.post_json(
+            f"{base}/messages", self._headers(), payload
+        )
+        message_id = None
+        if isinstance(response, dict):
+            messages = response.get('messages') or []
+            if messages:
+                message_id = messages[0].get('id')
+        return {
+            'provider': self.provider,
+            'recipient': to,
+            'message_id': message_id,
+        }
+
+    def send_template(
+        self,
+        recipient: str,
+        template_name: str,
+        language_code: str = 'en',
+        components: Optional[list] = None,
+    ) -> Dict[str, Any]:
+        """Sends an approved Meta WhatsApp template message."""
+        if not self.configured:
+            raise WhatsAppError(
+                "WhatsApp Cloud API is not configured. Set "
+                "NMS_FLORA_WHATSAPP_TOKEN and NMS_FLORA_WHATSAPP_PHONE_ID."
+            )
+        to = normalize_phone(recipient)
+        if not to:
+            raise WhatsAppError("Recipient WhatsApp number is missing or invalid.")
+        base = f"{GRAPH_ROOT}/{self.api_version}/{self.phone_id}"
+        template_obj: Dict[str, Any] = {
+            'name': template_name,
+            'language': {'code': language_code},
+        }
+        if components:
+            template_obj['components'] = components
+        payload = {
+            'messaging_product': 'whatsapp',
+            'recipient_type': 'individual',
+            'to': to,
+            'type': 'template',
+            'template': template_obj,
+        }
+        response = self.transport.post_json(
+            f"{base}/messages", self._headers(), payload
+        )
+        message_id = None
+        if isinstance(response, dict):
+            messages = response.get('messages') or []
+            if messages:
+                message_id = messages[0].get('id')
+        return {
+            'provider': self.provider,
+            'recipient': to,
+            'message_id': message_id,
+            'template_name': template_name,
+        }
+
+    def send_cycle_bill_template(
+        self,
+        recipient: str,
+        dealer_name: str,
+        cycle_label: str,
+        net_amount: Any,
+        pdf_bytes: bytes,
+        filename: str,
+        media_id: Optional[str] = None,
+        template_name: Optional[str] = None,
+        language_code: str = 'en',
+    ) -> Dict[str, Any]:
+        """Sends the approved UTILITY template 'bill_cycle_statement' with frozen PDF."""
+        if not self.configured:
+            raise WhatsAppError(
+                "WhatsApp Cloud API is not configured. Set "
+                "NMS_FLORA_WHATSAPP_TOKEN and NMS_FLORA_WHATSAPP_PHONE_ID."
+            )
+        to = normalize_phone(recipient)
+        if not to:
+            raise WhatsAppError("Dealer WhatsApp number is missing or invalid.")
+
+        safe_name = re.sub(r'[^A-Za-z0-9._-]+', '_', filename or 'bill.pdf')
+        if not safe_name.lower().endswith('.pdf'):
+            safe_name += '.pdf'
+
+        resolved_media_id = (media_id or '').strip()
+        if not resolved_media_id:
+            resolved_media_id = self.upload_media(pdf_bytes, safe_name, media_type='document')
+
+        try:
+            amt_dec = Decimal(str(net_amount or 0)).quantize(Decimal('0.01'))
+            amt_text = f"Rs. {amt_dec:,.2f}"
+        except (InvalidOperation, ValueError):
+            amt_text = f"Rs. {net_amount}"
+
+        tpl = (
+            template_name
+            or os.environ.get('NMS_FLORA_WHATSAPP_TEMPLATE')
+            or DEFAULT_UTILITY_TEMPLATE
+        ).strip()
+
+        components = [
+            {
+                'type': 'header',
+                'parameters': [
+                    {
+                        'type': 'document',
+                        'document': {
+                            'id': resolved_media_id,
+                            'filename': safe_name,
+                        },
+                    }
+                ],
+            },
+            {
+                'type': 'body',
+                'parameters': [
+                    {'type': 'text', 'text': str(dealer_name or 'Dealer')},
+                    {'type': 'text', 'text': str(cycle_label or '')},
+                    {'type': 'text', 'text': amt_text},
+                ],
+            },
+        ]
+        res = self.send_template(
+            to, tpl, language_code=language_code, components=components
+        )
+        res['media_id'] = resolved_media_id
+        res['category'] = 'utility'
+        return res

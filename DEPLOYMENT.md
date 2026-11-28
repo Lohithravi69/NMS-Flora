@@ -229,13 +229,44 @@ To access your mandi billing system **from home at night or while traveling over
    - Scan the QR code or copy the HTTPS link into your phone's browser.
    - Any bill entered from home at night updates the central database in real time.
 
-### B. Tailscale Private Mesh VPN (Alternative)
+### B. Tailscale Private Mesh VPN & Tailscale Funnel (Fixed Hostname)
 For a 100% private encrypted peer-to-peer connection:
 ```bash
 sudo ./scripts/setup_tailscale.sh
 sudo tailscale up
 ```
 Install Tailscale on your mobile devices and connect using `http://<machine-name>:8080`.
+
+To expose a **fixed HTTPS hostname** (`https://<machine>.<tailnet>.ts.net`) for webhooks, PWA install, and mobile access without opening router ports:
+```bash
+sudo tailscale funnel --bg 8080
+export NMS_FLORA_PUBLIC_URL="https://<machine>.<tailnet>.ts.net"
+```
+
+### C. Cloudflare Named Tunnel (Fixed Custom Hostname)
+Instead of temporary `trycloudflare.com` URLs, configure a **permanent Cloudflare Named Tunnel** with your own fixed domain (e.g. `https://mandi.yourdomain.com`):
+```bash
+cloudflared tunnel login
+cloudflared tunnel create nms-flora
+cloudflared tunnel route dns nms-flora mandi.yourdomain.com
+cloudflared tunnel run --url http://127.0.0.1:8080 nms-flora
+# Set canonical URL so QR codes, manifest scope, and sw.js cache keys match:
+export NMS_FLORA_PUBLIC_URL="https://mandi.yourdomain.com"
+```
+
+---
+
+## 🐳 9. Docker & Cloud App Deployment (`cloud/Dockerfile`, `cloud/render.yaml`)
+Run the non-root `python:3.12-slim` container with persistent `/data` volume:
+```bash
+docker build -f cloud/Dockerfile -t nms-flora .
+docker run -d --name nms-flora -p 8080:8080 \
+  -v nms_flora_data:/data \
+  -e NMS_FLORA_PUBLIC_URL="https://mandi.yourdomain.com" \
+  nms-flora
+```
+The container runs as non-root user `nmsflora`, maps `NMS_FLORA_DB`, `NMS_FLORA_LOCAL_DIR`, and `NMS_FLORA_ARCHIVE` onto `/data`, and defines a built-in `HEALTHCHECK` against `/api/health`. For Render deployments, [`cloud/render.yaml`](cloud/render.yaml) mounts a persistent `/data` disk.
+
 
 
 

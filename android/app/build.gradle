@@ -2,6 +2,51 @@ plugins {
     id 'com.android.application'
 }
 
+def resolveVersionName() {
+    def envVer = System.getenv("ANDROID_VERSION_NAME")
+    if (envVer != null && !envVer.trim().isEmpty()) {
+        return envVer.trim().replaceFirst(/^v/, "")
+    }
+    try {
+        def stdout = new ByteArrayOutputStream()
+        exec {
+            commandLine 'git', 'describe', '--tags', '--abbrev=0'
+            standardOutput = stdout
+            ignoreExitValue = true
+        }
+        def tag = stdout.toString().trim().replaceFirst(/^v/, "")
+        if (!tag.isEmpty()) {
+            return tag
+        }
+    } catch (Exception ignored) {}
+    return "1.0.0"
+}
+
+def resolveVersionCode() {
+    def envCode = System.getenv("ANDROID_VERSION_CODE")
+    if (envCode != null && envCode.trim().isInteger()) {
+        return envCode.trim().toInteger()
+    }
+    try {
+        def stdout = new ByteArrayOutputStream()
+        exec {
+            commandLine 'git', 'rev-list', '--count', 'HEAD'
+            standardOutput = stdout
+            ignoreExitValue = true
+        }
+        def cnt = stdout.toString().trim()
+        if (cnt.isInteger() && cnt.toInteger() > 0) {
+            return cnt.toInteger()
+        }
+    } catch (Exception ignored) {}
+    return 1
+}
+
+def envOrAlt(String primary, String alt) {
+    def v = System.getenv(primary)
+    return (v != null && !v.trim().isEmpty()) ? v : System.getenv(alt)
+}
+
 android {
     namespace 'com.nmsflora.mandi'
     compileSdk 34
@@ -10,20 +55,51 @@ android {
         applicationId "com.nmsflora.mandi"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0.0"
+        versionCode resolveVersionCode()
+        versionName resolveVersionName()
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = envOrAlt("NMS_ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.trim().isEmpty()) {
+                storeFile file(ksPath)
+                storePassword envOrAlt("NMS_ANDROID_KEYSTORE_PASS", "ANDROID_KEYSTORE_PASSWORD")
+                keyAlias envOrAlt("NMS_ANDROID_KEY_ALIAS", "ANDROID_KEY_ALIAS")
+                keyPassword envOrAlt("NMS_ANDROID_KEY_PASS", "ANDROID_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (envOrAlt("NMS_ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PATH")) {
+                signingConfig signingConfigs.release
+            }
         }
         debug {
             applicationIdSuffix ".debug"
             debuggable true
+        }
+    }
+
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = true
+        }
+        abi {
+            enableSplit = true
         }
     }
 

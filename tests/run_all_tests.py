@@ -33,6 +33,12 @@ def run_all_nms_flora_tests():
     from test_sync_state import TestMultiDeviceSyncState
     from test_dealer_bill_persistence import TestDealerBillPersistence
     from test_multi_device_concurrency import TestMultiDeviceConcurrency
+    from test_reliability_safety import TestReliabilityAndSafety
+    from test_cycle_billing_pack import TestCycleBillingPrintPack
+    from test_whatsapp_webhooks_costs import TestWhatsAppTemplatesWebhooksCosts
+    from test_daily_notifications import TestDailyNotifications
+    from test_multi_device_url_sync_ui import TestMultiDeviceUrlAndSyncUI
+    from test_deployment_artifacts import TestDeploymentArtifacts
 
     suite.addTests(loader.loadTestsFromTestCase(TestCalculationEngine))
     suite.addTests(loader.loadTestsFromTestCase(TestLotAllocation))
@@ -49,6 +55,12 @@ def run_all_nms_flora_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestMultiDeviceSyncState))
     suite.addTests(loader.loadTestsFromTestCase(TestDealerBillPersistence))
     suite.addTests(loader.loadTestsFromTestCase(TestMultiDeviceConcurrency))
+    suite.addTests(loader.loadTestsFromTestCase(TestReliabilityAndSafety))
+    suite.addTests(loader.loadTestsFromTestCase(TestCycleBillingPrintPack))
+    suite.addTests(loader.loadTestsFromTestCase(TestWhatsAppTemplatesWebhooksCosts))
+    suite.addTests(loader.loadTestsFromTestCase(TestDailyNotifications))
+    suite.addTests(loader.loadTestsFromTestCase(TestMultiDeviceUrlAndSyncUI))
+    suite.addTests(loader.loadTestsFromTestCase(TestDeploymentArtifacts))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

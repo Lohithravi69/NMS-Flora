@@ -1,14 +1,23 @@
 services:
   - type: web
     name: nms-flora
-    runtime: python
-    buildCommand: ""
-    startCommand: "python src/web/app.py"
+    runtime: docker
+    dockerfilePath: ./cloud/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
     envVars:
       - key: PORT
-        value: 8080
+        value: "8080"
       - key: NMS_FLORA_TZ
         value: Asia/Kolkata
+      - key: NMS_FLORA_DB
+        value: /data/nms_flora.db
+      - key: NMS_FLORA_LOCAL_DIR
+        value: /data/local_data
+      - key: NMS_FLORA_ARCHIVE
+        value: /data/archive
+      - key: NMS_FLORA_PUBLIC_URL
+        sync: false
     disk:
       name: nms-flora-data
       mountPath: /data

@@ -35,6 +35,15 @@ from storage.local_mirror import LocalMirror
 logger = logging.getLogger("nms_flora.storage")
 
 
+class StaleRowError(Exception):
+    """Raised when an update/patch/sync-push supplies a stale row_version."""
+
+    def __init__(self, server_row: Dict[str, Any], message: str = "stale"):
+        super().__init__(message)
+        self.error = "stale"
+        self.server_row = server_row
+
+
 class DatabaseManager:
     """Manages SQLite relational storage and permanent ledger integrity.
 
@@ -63,11 +72,22 @@ class DatabaseManager:
             local_dir = os.path.join(os.path.dirname(db_abs), 'local_data', stem)
         self.local_dir = local_dir
         self.mirror = None
+        self.startup_health = None
         if local_dir:
             try:
-                self.mirror = LocalMirror(self, local_dir)
+                self.mirror = LocalMirror(self, local_dir, auto_sync=False)
             except Exception as exc:  # mirror must never prevent the ledger opening
                 logger.error("Local mirror unavailable: %s", exc)
+        try:
+            self.startup_health = self.self_heal_on_startup()
+        except Exception as exc:
+            logger.error("Startup self-heal failed: %s", exc)
+            self.startup_health = {'integrity_ok': False, 'error': str(exc)}
+        if self.mirror is not None:
+            try:
+                self.mirror.sync()
+            except Exception as exc:  # mirror must never prevent the ledger opening
+                logger.error("Local mirror initial sync failed: %s", exc)
 
     @contextmanager
     def get_connection(self):
@@ -209,16 +229,22 @@ class DatabaseManager:
                 acknowledged_by TEXT,
                 settled_at TEXT,
                 created_by TEXT NOT NULL DEFAULT 'OPERATOR',
-                created_at TEXT NOT NULL
+                created_at TEXT NOT NULL,
+                row_version INTEGER NOT NULL DEFAULT 1
             )
             """)
 
-            # Migration: Ensure dealer_serial_no column exists in transactions
+            # Migration: Ensure dealer_serial_no and row_version columns exist in transactions
             cursor.execute("PRAGMA table_info(transactions)")
             tx_cols = [r[1] for r in cursor.fetchall()]
             if 'dealer_serial_no' not in tx_cols:
                 try:
                     cursor.execute("ALTER TABLE transactions ADD COLUMN dealer_serial_no INTEGER")
+                except sqlite3.OperationalError:
+                    pass
+            if 'row_version' not in tx_cols:
+                try:
+                    cursor.execute("ALTER TABLE transactions ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1")
                 except sqlite3.OperationalError:
                     pass
 
@@ -236,16 +262,22 @@ class DatabaseManager:
                 billable_quantity REAL NOT NULL,
                 rate_per_unit REAL NOT NULL,
                 amount REAL NOT NULL,
-                calculation_policy TEXT NOT NULL
+                calculation_policy TEXT NOT NULL,
+                row_version INTEGER NOT NULL DEFAULT 1
             )
             """)
 
-            # Migration: Ensure print_code_snapshot column exists in transaction_lines
+            # Migration: Ensure print_code_snapshot and row_version columns exist in transaction_lines
             cursor.execute("PRAGMA table_info(transaction_lines)")
             tl_cols = [r[1] for r in cursor.fetchall()]
             if 'print_code_snapshot' not in tl_cols:
                 try:
                     cursor.execute("ALTER TABLE transaction_lines ADD COLUMN print_code_snapshot TEXT")
+                except sqlite3.OperationalError:
+                    pass
+            if 'row_version' not in tl_cols:
+                try:
+                    cursor.execute("ALTER TABLE transaction_lines ADD COLUMN row_version INTEGER NOT NULL DEFAULT 1")
                 except sqlite3.OperationalError:
                     pass
 
@@ -396,19 +428,95 @@ class DatabaseManager:
                 sent_at TEXT,
                 provider_message_id TEXT,
                 last_error TEXT,
+                print_status TEXT NOT NULL DEFAULT 'NOT_PRINTED',
+                printed_at TEXT,
+                media_id TEXT,
+                delivery_status TEXT,
+                error_code TEXT,
+                next_retry_at TEXT,
+                delivered_at TEXT,
+                read_at TEXT,
                 created_at TEXT NOT NULL,
                 UNIQUE(cycle_key, dealer_id)
             )
             """)
             cursor.execute("PRAGMA table_info(cycle_dispatches)")
             dispatch_cols = [r[1] for r in cursor.fetchall()]
-            if 'provider_message_id' not in dispatch_cols:
-                try:
-                    cursor.execute(
-                        "ALTER TABLE cycle_dispatches ADD COLUMN provider_message_id TEXT"
-                    )
-                except sqlite3.OperationalError:
-                    pass
+            for col_name, col_def in (
+                ('provider_message_id', 'TEXT'),
+                ('print_status', "TEXT NOT NULL DEFAULT 'NOT_PRINTED'"),
+                ('printed_at', 'TEXT'),
+                ('media_id', 'TEXT'),
+                ('delivery_status', 'TEXT'),
+                ('error_code', 'TEXT'),
+                ('next_retry_at', 'TEXT'),
+                ('delivered_at', 'TEXT'),
+                ('read_at', 'TEXT'),
+            ):
+                if col_name not in dispatch_cols:
+                    try:
+                        cursor.execute(
+                            f"ALTER TABLE cycle_dispatches ADD COLUMN {col_name} {col_def}"
+                        )
+                    except sqlite3.OperationalError:
+                        pass
+
+            # Cache of WhatsApp Media API uploads keyed by frozen PDF SHA-256
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS whatsapp_media_cache (
+                pdf_sha256 TEXT PRIMARY KEY,
+                media_id TEXT NOT NULL,
+                filename TEXT,
+                created_at TEXT NOT NULL
+            )
+            """)
+
+            # Per-message Meta WhatsApp pricing & category cost tracking
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS messaging_costs (
+                cost_id TEXT PRIMARY KEY,
+                dispatch_id TEXT,
+                provider_message_id TEXT,
+                recipient TEXT,
+                category TEXT NOT NULL,
+                pricing_model TEXT,
+                billable INTEGER NOT NULL DEFAULT 1,
+                estimated_cost REAL NOT NULL DEFAULT 0.0,
+                currency TEXT NOT NULL DEFAULT 'INR',
+                billing_month TEXT NOT NULL,
+                raw_pricing_json TEXT,
+                created_at TEXT NOT NULL
+            )
+            """)
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_msg_costs_month ON messaging_costs(billing_month)")
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_dispatch_msgid ON cycle_dispatches(provider_message_id)")
+
+            # Daily owner entry reminder log (10:00 & 20:00 IST)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS daily_reminder_log (
+                batch_date TEXT NOT NULL,
+                slot TEXT NOT NULL,
+                sent_at TEXT NOT NULL,
+                status TEXT NOT NULL,
+                provider_message_id TEXT,
+                PRIMARY KEY (batch_date, slot)
+            )
+            """)
+
+            # Owner notifications (e.g. 'cycle_ready' at cycle close)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS owner_notifications (
+                notification_id TEXT PRIMARY KEY,
+                notification_type TEXT NOT NULL,
+                cycle_key TEXT,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                pending_dealers_json TEXT NOT NULL DEFAULT '[]',
+                status TEXT NOT NULL DEFAULT 'UNREAD' CHECK(status IN ('UNREAD', 'READ', 'DISMISSED')),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """)
 
             # Populate smart print_code defaults for any flowers missing them
             try:
@@ -768,8 +876,8 @@ class DatabaseManager:
             INSERT INTO transactions (
                 transaction_id, transaction_number, dealer_serial_no, transaction_date, party_type,
                 customer_id, dealer_id, party_name_snapshot, billing_period_id,
-                payment_type, bill_status, total_amount, created_by, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?)
+                payment_type, bill_status, total_amount, created_by, created_at, row_version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, 1)
             """, (
                 tx_id, tx_num, dealer_serial_no_val, tx_date, party_type_val, cust_fk, dealer_fk,
                 party_name_val, cycle_info['cycle_id'], payment_val,
@@ -781,8 +889,8 @@ class DatabaseManager:
             INSERT INTO transaction_lines (
                 line_id, transaction_id, flower_id, flower_name_snapshot, print_code_snapshot, unit_snapshot,
                 original_quantity, reduction_quantity, billable_quantity, rate_per_unit,
-                amount, calculation_policy
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                amount, calculation_policy, row_version
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
             """, (
                 line_id, tx_id, flower_fk, flower_name_val, p_code, unit_val,
                 float(calc['original_quantity']), float(calc['reduction_quantity']),
@@ -803,6 +911,9 @@ class DatabaseManager:
             )
             return {
                 'transaction_id': tx_id,
+                'line_id': line_id,
+                'row_version': 1,
+                'line_row_version': 1,
                 'transaction_number': tx_num,
                 'dealer_serial_no': dealer_serial_no_val,
                 'serial_no': dealer_serial_no_val,
@@ -1061,16 +1172,32 @@ class DatabaseManager:
         return flower_name.strip()[0].upper() if flower_name.strip() else 'F'
 
 
-    def acknowledge_bill(self, transaction_id: str, acknowledged_by: str = "PARTY") -> bool:
+    def acknowledge_bill(
+        self,
+        transaction_id: str,
+        acknowledged_by: str = "PARTY",
+        expected_row_version: Optional[int] = None,
+    ) -> bool:
         """Marks a bill as ACKNOWLEDGED with timestamp (history preserved)."""
         now = now_iso()
 
         def work(conn: sqlite3.Connection) -> bool:
             cursor = conn.cursor()
+            cursor.execute(
+                "SELECT row_version, bill_status FROM transactions WHERE transaction_id = ?",
+                (transaction_id,),
+            )
+            row = cursor.fetchone()
+            if not row or row['bill_status'] == 'CANCELLED':
+                return False
+            current_ver = int(row['row_version'] or 1)
+            if expected_row_version is not None and current_ver != int(expected_row_version):
+                raise StaleRowError(self._snapshot_transaction(cursor, transaction_id))
             before = self._snapshot_transaction(cursor, transaction_id)
             cursor.execute("""
             UPDATE transactions
-            SET bill_status = 'ACKNOWLEDGED', acknowledged_at = ?, acknowledged_by = ?
+            SET bill_status = 'ACKNOWLEDGED', acknowledged_at = ?, acknowledged_by = ?,
+                row_version = COALESCE(row_version, 1) + 1
             WHERE transaction_id = ? AND bill_status NOT IN ('CANCELLED')
             """, (now, acknowledged_by, transaction_id))
             if cursor.rowcount == 0:
@@ -1089,7 +1216,11 @@ class DatabaseManager:
         return self._run_write(work)
 
     def void_transaction(
-        self, transaction_id: str, operator: str = "OPERATOR", reason: str = ""
+        self,
+        transaction_id: str,
+        operator: str = "OPERATOR",
+        reason: str = "",
+        expected_row_version: Optional[int] = None,
     ) -> bool:
         """Voids a transaction WITHOUT removing anything.
 
@@ -1102,17 +1233,20 @@ class DatabaseManager:
         def work(conn: sqlite3.Connection) -> bool:
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT transaction_number, party_name_snapshot, bill_status FROM transactions WHERE transaction_id = ?",
+                "SELECT transaction_number, party_name_snapshot, bill_status, row_version FROM transactions WHERE transaction_id = ?",
                 (transaction_id,),
             )
             row = cursor.fetchone()
             if not row:
                 return False
+            current_ver = int(row['row_version'] or 1)
+            if expected_row_version is not None and current_ver != int(expected_row_version):
+                raise StaleRowError(self._snapshot_transaction(cursor, transaction_id))
             if row['bill_status'] == 'CANCELLED':
                 return True
             before = self._snapshot_transaction(cursor, transaction_id)
             cursor.execute(
-                "UPDATE transactions SET bill_status = 'CANCELLED' WHERE transaction_id = ?",
+                "UPDATE transactions SET bill_status = 'CANCELLED', row_version = COALESCE(row_version, 1) + 1 WHERE transaction_id = ?",
                 (transaction_id,),
             )
             after = self._snapshot_transaction(cursor, transaction_id)
@@ -1145,9 +1279,11 @@ class DatabaseManager:
             SELECT t.transaction_id, t.transaction_number, t.dealer_serial_no, t.dealer_serial_no AS serial_no, t.transaction_date,
                    t.party_type, t.dealer_id, t.party_name_snapshot, t.billing_period_id,
                    t.payment_type, t.bill_status, t.total_amount, t.created_at,
+                   COALESCE(t.row_version, 1) AS row_version,
                    tl.line_id, tl.flower_id, tl.flower_name_snapshot, tl.print_code_snapshot, tl.unit_snapshot,
                    tl.original_quantity, tl.reduction_quantity, tl.billable_quantity,
-                   tl.rate_per_unit, tl.amount, tl.calculation_policy
+                   tl.rate_per_unit, tl.amount, tl.calculation_policy,
+                   COALESCE(tl.row_version, 1) AS line_row_version
             FROM transactions t
             LEFT JOIN transaction_lines tl ON t.transaction_id = tl.transaction_id
             WHERE t.transaction_date = ? AND t.party_type = 'DEALER' AND t.bill_status != 'CANCELLED'
@@ -1261,7 +1397,8 @@ class DatabaseManager:
 
     def reassign_transaction_dealer(
         self, transaction_id: str, new_dealer_id: str,
-        owner: str = "OWNER", reason: str = ""
+        owner: str = "OWNER", reason: str = "",
+        expected_row_version: Optional[int] = None,
     ) -> bool:
         """Reassigns a posted line to another dealer, keeping the full history."""
         reason_val = (reason or '').strip() or 'Flower taken by another dealer'
@@ -1269,12 +1406,15 @@ class DatabaseManager:
         def work(conn: sqlite3.Connection) -> bool:
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT transaction_number, party_name_snapshot, dealer_id FROM transactions WHERE transaction_id = ?",
+                "SELECT transaction_number, party_name_snapshot, dealer_id, row_version FROM transactions WHERE transaction_id = ?",
                 (transaction_id,),
             )
             tx_row = cursor.fetchone()
             if not tx_row:
                 return False
+            current_ver = int(tx_row['row_version'] or 1)
+            if expected_row_version is not None and current_ver != int(expected_row_version):
+                raise StaleRowError(self._snapshot_transaction(cursor, transaction_id))
             old_dealer_name = tx_row['party_name_snapshot']
             tx_num = tx_row['transaction_number']
 
@@ -1286,7 +1426,8 @@ class DatabaseManager:
 
             before = self._snapshot_transaction(cursor, transaction_id)
             cursor.execute(
-                "UPDATE transactions SET dealer_id = ?, party_name_snapshot = ? WHERE transaction_id = ?",
+                "UPDATE transactions SET dealer_id = ?, party_name_snapshot = ?, "
+                "row_version = COALESCE(row_version, 1) + 1 WHERE transaction_id = ?",
                 (new_dealer_id, new_dealer_name, transaction_id),
             )
             after = self._snapshot_transaction(cursor, transaction_id)
@@ -1393,6 +1534,8 @@ class DatabaseManager:
         reason: str = "",
         line_id: Optional[str] = None,
         payment_type: Optional[str] = None,
+        expected_row_version: Optional[int] = None,
+        expected_line_version: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Edits an entry in place while permanently preserving the old values.
 
@@ -1424,6 +1567,13 @@ class DatabaseManager:
             tl = cursor.fetchone()
             if not tl:
                 raise ValueError(f"Transaction line for {transaction_id} not found")
+
+            current_tx_ver = int(tx['row_version'] or 1)
+            current_tl_ver = int(tl['row_version'] or 1)
+            if expected_row_version is not None and current_tx_ver != int(expected_row_version):
+                raise StaleRowError(self._snapshot_transaction(cursor, transaction_id))
+            if expected_line_version is not None and current_tl_ver != int(expected_line_version):
+                raise StaleRowError(self._snapshot_transaction(cursor, transaction_id))
 
             before = self._snapshot_transaction(cursor, transaction_id)
             now = now_iso()
@@ -1503,7 +1653,7 @@ class DatabaseManager:
             cursor.execute("""
             UPDATE transactions
             SET dealer_serial_no = ?, dealer_id = ?, party_name_snapshot = ?,
-                payment_type = ?
+                payment_type = ?, row_version = COALESCE(row_version, 1) + 1
             WHERE transaction_id = ?
             """, (new_serial_no, new_dealer_id, new_dealer_name, new_payment, transaction_id))
 
@@ -1512,7 +1662,7 @@ class DatabaseManager:
             SET flower_id = ?, flower_name_snapshot = ?, print_code_snapshot = ?,
                 unit_snapshot = ?, original_quantity = ?, reduction_quantity = ?,
                 billable_quantity = ?, rate_per_unit = ?, amount = ?,
-                calculation_policy = ?
+                calculation_policy = ?, row_version = COALESCE(row_version, 1) + 1
             WHERE line_id = ?
             """, (
                 new_flower_id, new_flower_name, new_print_code, new_unit,
@@ -1530,6 +1680,10 @@ class DatabaseManager:
                 "UPDATE transactions SET total_amount = ? WHERE transaction_id = ?",
                 (total_amount, transaction_id),
             )
+            cursor.execute("SELECT row_version FROM transactions WHERE transaction_id = ?", (transaction_id,))
+            new_tx_ver = int(cursor.fetchone()[0])
+            cursor.execute("SELECT row_version FROM transaction_lines WHERE line_id = ?", (tl['line_id'],))
+            new_tl_ver = int(cursor.fetchone()[0])
 
             after = self._snapshot_transaction(cursor, transaction_id)
             self._record_revision(
@@ -1545,6 +1699,9 @@ class DatabaseManager:
 
             return {
                 'transaction_id': transaction_id,
+                'line_id': tl['line_id'],
+                'row_version': new_tx_ver,
+                'line_row_version': new_tl_ver,
                 'serial_no': new_serial_no,
                 'dealer_serial_no': new_serial_no,
                 'dealer_id': new_dealer_id,
@@ -1579,8 +1736,10 @@ class DatabaseManager:
             query = """
             SELECT t.transaction_id, t.transaction_number, t.dealer_serial_no, t.transaction_date, t.party_type,
                    t.party_name_snapshot, t.billing_period_id, t.payment_type, t.bill_status,
-                   t.total_amount, tl.flower_name_snapshot, tl.print_code_snapshot, tl.original_quantity,
-                   tl.reduction_quantity, tl.billable_quantity, tl.rate_per_unit, tl.amount
+                   t.total_amount, COALESCE(t.row_version, 1) AS row_version,
+                   tl.line_id, tl.flower_name_snapshot, tl.print_code_snapshot, tl.original_quantity,
+                   tl.reduction_quantity, tl.billable_quantity, tl.rate_per_unit, tl.amount,
+                   COALESCE(tl.row_version, 1) AS line_row_version
             FROM transactions t
             JOIN transaction_lines tl ON t.transaction_id = tl.transaction_id
             WHERE t.party_type = ?
@@ -1841,4 +2000,198 @@ class DatabaseManager:
             created_at, previous_hash, record_hash
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (eid, event_type, entity_type, entity_id, actor, details, now, previous_hash, record_hash))
+
+    # ------------------------------------------------------------------
+    # Startup self-heal (integrity check, audit chain, journal replay)
+    # ------------------------------------------------------------------
+    def self_heal_on_startup(self, force_log: bool = False) -> Dict[str, Any]:
+        """Runs integrity_check, verifies audit chain, and replays journal tail on divergence."""
+        with self.get_connection() as conn:
+            rows = conn.execute("PRAGMA integrity_check").fetchall()
+            integrity_msgs = [str(r[0]) for r in rows] if rows else []
+            integrity_ok = integrity_msgs == ['ok']
+
+        chain_res = self.verify_audit_chain()
+        chain_valid = bool(chain_res.get('valid', False))
+
+        divergence_detected = False
+        replayed_tx_ids: List[str] = []
+
+        mirror = getattr(self, 'mirror', None)
+        if mirror is not None and os.path.exists(mirror.journal_path):
+            mirror._repair_partial_tail()
+            # Collect latest snapshot per transaction from journal.jsonl
+            latest_by_tx: Dict[str, Dict[str, Any]] = {}
+            max_journal_audit_rowid = 0
+            try:
+                with open(mirror.journal_path, 'r', encoding='utf-8') as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            rec = json.loads(line)
+                        except (ValueError, TypeError):
+                            continue
+                        arow = int(rec.get('audit_rowid') or 0)
+                        if arow > max_journal_audit_rowid:
+                            max_journal_audit_rowid = arow
+                        tx_snap = rec.get('transaction')
+                        if isinstance(tx_snap, dict) and isinstance(tx_snap.get('transaction'), dict):
+                            tx_hdr = tx_snap['transaction']
+                            tid = tx_hdr.get('transaction_id')
+                            if tid:
+                                latest_by_tx[tid] = {
+                                    'audit_rowid': arow,
+                                    'snapshot': tx_snap,
+                                }
+            except OSError as exc:
+                logger.warning("Unable to inspect journal during startup self-heal: %s", exc)
+
+            if latest_by_tx or max_journal_audit_rowid > 0:
+                with self.get_connection() as conn:
+                    cur = conn.cursor()
+                    cur.execute("SELECT COALESCE(MAX(rowid), 0) FROM audit_events")
+                    db_max_audit_rowid = int(cur.fetchone()[0] or 0)
+
+                    to_replay: List[Dict[str, Any]] = []
+                    for tid, entry in latest_by_tx.items():
+                        snap = entry['snapshot']
+                        hdr = snap['transaction']
+                        j_ver = int(hdr.get('row_version') or 1)
+                        cur.execute(
+                            "SELECT row_version, bill_status, total_amount FROM transactions WHERE transaction_id = ?",
+                            (tid,),
+                        )
+                        db_row = cur.fetchone()
+                        if db_row is None:
+                            divergence_detected = True
+                            to_replay.append(snap)
+                        else:
+                            db_ver = int(db_row['row_version'] or 1)
+                            if j_ver > db_ver or (
+                                entry['audit_rowid'] > db_max_audit_rowid
+                                and (
+                                    db_row['bill_status'] != hdr.get('bill_status')
+                                    or abs(float(db_row['total_amount'] or 0) - float(hdr.get('total_amount') or 0)) > 0.001
+                                )
+                            ):
+                                divergence_detected = True
+                                to_replay.append(snap)
+
+                    if max_journal_audit_rowid > db_max_audit_rowid and not to_replay:
+                        divergence_detected = True
+
+                    if to_replay:
+                        def replay_work(wconn: sqlite3.Connection):
+                            wcur = wconn.cursor()
+                            for snap in to_replay:
+                                hdr = snap['transaction']
+                                lines = snap.get('lines') or []
+                                tid = hdr['transaction_id']
+
+                                # Ensure foreign-key master rows exist
+                                cid = hdr.get('customer_id')
+                                if cid:
+                                    wcur.execute("SELECT 1 FROM customers WHERE customer_id = ?", (cid,))
+                                    if not wcur.fetchone():
+                                        wcur.execute(
+                                            "INSERT INTO customers (customer_id, customer_name, location, phone, created_at) "
+                                            "VALUES (?, ?, '', '', ?)",
+                                            (cid, hdr.get('party_name_snapshot') or 'RECOVERED CUSTOMER', hdr.get('created_at') or now_iso()),
+                                        )
+                                did = hdr.get('dealer_id')
+                                if did:
+                                    wcur.execute("SELECT 1 FROM dealers WHERE dealer_id = ?", (did,))
+                                    if not wcur.fetchone():
+                                        wcur.execute(
+                                            "INSERT INTO dealers (dealer_id, dealer_name, location, phone, created_at) "
+                                            "VALUES (?, ?, 'Hosur', '', ?)",
+                                            (did, hdr.get('party_name_snapshot') or 'RECOVERED DEALER', hdr.get('created_at') or now_iso()),
+                                        )
+
+                                wcur.execute("""
+                                INSERT OR REPLACE INTO transactions (
+                                    transaction_id, transaction_number, dealer_serial_no, transaction_date,
+                                    party_type, customer_id, dealer_id, party_name_snapshot, billing_period_id,
+                                    payment_type, bill_status, total_amount, acknowledged_at, acknowledged_by,
+                                    settled_at, created_by, created_at, row_version
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                """, (
+                                    tid, hdr.get('transaction_number'), hdr.get('dealer_serial_no'),
+                                    hdr.get('transaction_date'), hdr.get('party_type', 'DEALER'),
+                                    cid, did, hdr.get('party_name_snapshot', 'DEALER'),
+                                    hdr.get('billing_period_id', ''), hdr.get('payment_type', 'CREDIT'),
+                                    hdr.get('bill_status', 'PENDING'), float(hdr.get('total_amount') or 0),
+                                    hdr.get('acknowledged_at'), hdr.get('acknowledged_by'),
+                                    hdr.get('settled_at'), hdr.get('created_by', 'SELF_HEAL'),
+                                    hdr.get('created_at') or now_iso(), int(hdr.get('row_version') or 1),
+                                ))
+
+                                for ln in lines:
+                                    fid = ln.get('flower_id')
+                                    if fid:
+                                        wcur.execute("SELECT 1 FROM flower_varieties WHERE flower_id = ?", (fid,))
+                                        if not wcur.fetchone():
+                                            wcur.execute(
+                                                "INSERT INTO flower_varieties (flower_id, flower_name, print_code, unit, created_at) "
+                                                "VALUES (?, ?, ?, ?, ?)",
+                                                (fid, ln.get('flower_name_snapshot') or 'Flower',
+                                                 ln.get('print_code_snapshot') or 'F',
+                                                 ln.get('unit_snapshot') or 'kg',
+                                                 hdr.get('created_at') or now_iso()),
+                                            )
+                                    wcur.execute("""
+                                    INSERT OR REPLACE INTO transaction_lines (
+                                        line_id, transaction_id, flower_id, flower_name_snapshot,
+                                        print_code_snapshot, unit_snapshot, original_quantity,
+                                        reduction_quantity, billable_quantity, rate_per_unit,
+                                        amount, calculation_policy, row_version
+                                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    """, (
+                                        ln['line_id'], tid, fid,
+                                        ln.get('flower_name_snapshot', 'Flower'),
+                                        ln.get('print_code_snapshot'),
+                                        ln.get('unit_snapshot', 'kg'),
+                                        float(ln.get('original_quantity') or 0),
+                                        float(ln.get('reduction_quantity') or 0),
+                                        float(ln.get('billable_quantity') or 0),
+                                        float(ln.get('rate_per_unit') or 0),
+                                        float(ln.get('amount') or 0),
+                                        ln.get('calculation_policy', 'WHOLE_10KG_BLOCK_FLOOR_V1'),
+                                        int(ln.get('row_version') or 1),
+                                    ))
+                                replayed_tx_ids.append(tid)
+
+                        self._run_write(replay_work)
+
+        result = {
+            'integrity_ok': integrity_ok,
+            'integrity_details': '; '.join(integrity_msgs),
+            'audit_chain_valid': chain_valid,
+            'audit_chain_checked': chain_res.get('checked', 0),
+            'divergence_detected': divergence_detected,
+            'replayed_count': len(replayed_tx_ids),
+            'replayed_transaction_ids': replayed_tx_ids,
+        }
+
+        with self.get_connection() as conn:
+            existing_heal = conn.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE event_type = 'STARTUP_SELF_HEAL'"
+            ).fetchone()[0]
+
+        should_log = force_log or divergence_detected or (not integrity_ok) or (not chain_valid) or (existing_heal == 0)
+        if should_log:
+            def log_heal(conn: sqlite3.Connection):
+                self._log_audit(
+                    conn,
+                    "STARTUP_SELF_HEAL",
+                    "SYSTEM",
+                    self.db_id,
+                    json.dumps(result, sort_keys=True),
+                    actor="SELF_HEAL",
+                )
+            self._run_write(log_heal)
+
+        return result
 

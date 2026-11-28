@@ -285,7 +285,8 @@ class ApprovalManager:
             SET flower_id = ?, flower_name_snapshot = ?, print_code_snapshot = ?,
                 unit_snapshot = ?, original_quantity = ?, reduction_quantity = ?,
                 billable_quantity = ?, rate_per_unit = ?, amount = ?,
-                calculation_policy = ?
+                calculation_policy = ?,
+                row_version = COALESCE(row_version, 1) + 1
             WHERE line_id = ?
             """, (
                 new_flower_id, new_flower_name, new_print_code, new_unit,
@@ -300,7 +301,8 @@ class ApprovalManager:
             )
             new_total = float(cursor.fetchone()[0])
             cursor.execute(
-                "UPDATE transactions SET payment_type = ?, total_amount = ? WHERE transaction_id = ?",
+                "UPDATE transactions SET payment_type = ?, total_amount = ?, "
+                "row_version = COALESCE(row_version, 1) + 1 WHERE transaction_id = ?",
                 (new_payment, new_total, tx_id),
             )
 

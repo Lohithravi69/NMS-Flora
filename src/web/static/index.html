@@ -948,6 +948,14 @@
             <span id="sync-dot" style="display: inline-block; width: 7px; height: 7px; background: #10b981; border-radius: 50%; box-shadow: 0 0 5px #10b981;"></span>
             <span id="sync-text">🟢 All Devices In Sync</span>
           </span>
+          <span id="connection-health-chip" style="background: #ecfdf5; color: #065f46; border: 1.5px solid #34d399; padding: 1px 8px; border-radius: 999px; font-weight: 800; display: inline-flex; align-items: center; gap: 5px;" title="Connection & Sync Health">
+            <span id="connection-health-state">ONLINE</span>
+            <span style="opacity:0.6;">&bull;</span>
+            <span id="connection-last-sync" style="font-weight:600; font-size:0.68rem;">Sync: --</span>
+          </span>
+          <span id="sync-queue-badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 1px 7px; border-radius: 999px; font-weight: 800;" title="Queued offline sync operations">
+            📦 Queue: <span id="sync-queue-count">0</span>
+          </span>
           <button type="button" class="btn btn-sm" onclick="forceSyncAllDevicesNow()" style="background: #10b981; color: white; border: none; font-weight: 700; padding: 2px 9px; border-radius: 4px; font-size: 0.72rem; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 1px 2px rgba(0,0,0,0.15);" title="Force refresh all bill details and clear any stale local device cache across all devices">
             🔄 Force Refresh Sync
           </button>
@@ -961,7 +969,7 @@
 
   <!-- Navigation Tabs -->
   <nav class="tabs">
-    <button id="btn-tab-owner" onclick="switchTab('tab-owner')" style="background: #fffbeb; color: #b45309; font-weight: 700;">👑 Owner Console</button>
+    <button id="btn-tab-owner" onclick="switchTab('tab-owner')" style="background: #fffbeb; color: #b45309; font-weight: 700;">👑 Owner Console <span id="badge-owner-cycle-ready" class="badge-count" style="display:none; background:#dc2626; color:#fff;">0</span></button>
     <button class="active" onclick="switchTab('tab-daily')">⚡ Daily Dealer Sales Record</button>
     <button onclick="switchTab('tab-sections')">👥 Separated Dealer Bills</button>
     <button onclick="switchTab('tab-registers')">📖 Dealer Ledger & History</button>
@@ -972,6 +980,15 @@
   </nav>
 
   <main class="container">
+
+    <!-- PWA INSTALL-STATE & iOS NOTIFICATION LIMITATION BANNER -->
+    <div id="pwa-install-push-banner" style="display: none; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 8px; padding: 0.65rem 1rem; margin-bottom: 0.9rem; font-size: 0.8rem; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+      <div id="pwa-install-push-text"></div>
+      <div style="display: flex; gap: 0.45rem; align-items: center;">
+        <button id="pwa-banner-push-btn" type="button" class="btn btn-sm btn-outline" style="display: none; font-size: 0.74rem;" onclick="requestBestEffortPush()">🔔 Enable Best-Effort Alerts</button>
+        <button type="button" class="btn btn-sm btn-outline" style="font-size: 0.74rem;" onclick="dismissPwaPushBanner()">✕</button>
+      </div>
+    </div>
 
     <!-- TAB 0: OWNER EXECUTIVE CONSOLE -->
     <section id="tab-owner" class="tab-content">
@@ -992,6 +1009,15 @@
             <button class="btn btn-sm btn-primary" onclick="switchTab('tab-daily')">⚡ Billing Counter Entry</button>
           </div>
         </div>
+      </div>
+
+      <!-- Cycle Ready Notifications (Unprinted / Unsent Bills) -->
+      <div id="owner-cycle-ready-card" class="card" style="display: none; margin-bottom: 1.25rem; border-left: 5px solid #dc2626; background: #fef2f2;">
+        <div class="card-title" style="border-bottom-color: #fecaca;">
+          <span style="color: #991b1b;">🔔 Cycle Ready — Pending Dealer Bills (Not Yet Printed / Sent)</span>
+          <span id="owner-cycle-ready-count" class="badge-count" style="background: #dc2626; color: #fff;">0</span>
+        </div>
+        <div id="owner-cycle-ready-list" style="font-size: 0.85rem;"></div>
       </div>
 
       <!-- Live Mandi Today KPI Deck -->
@@ -1089,6 +1115,15 @@
           <button class="btn btn-outline" style="width: 100%; font-weight: 700; padding: 0.65rem;" onclick="verifyOwnerAuditChain()">
             🔍 Run Cryptographic Audit Verification
           </button>
+        </div>
+
+        <!-- Action Card 5: Monthly WhatsApp Messaging Costs -->
+        <div class="card" style="border-left: 4px solid #0284c7;">
+          <div class="card-title">
+            <span>💬 WhatsApp Messaging Cost (This Month)</span>
+          </div>
+          <div id="owner-messaging-cost-total" style="font-size: 1.5rem; font-weight: 800; color: #0369a1; margin-bottom: 0.35rem;">₹ 0.00</div>
+          <div id="owner-messaging-cost-breakdown" style="font-size: 0.82rem; color: #64748b;">No billable webhook pricing events recorded this month yet.</div>
         </div>
 
       </div>
@@ -1453,8 +1488,11 @@
           <span>🖨️ Dealer Print Center (A4 Dual-Slip Left &amp; Right)</span>
           <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
             <button class="btn btn-outline btn-sm" onclick="downloadCurrentCycleCSV()">📥 Download Month CSV</button>
-            <button class="btn btn-success btn-sm" onclick="printActiveCycleBills()" style="font-weight: 700; padding: 0.45rem 1.15rem;">
+            <button id="btn-print-active-cycle" class="btn btn-success btn-sm" onclick="printActiveCycleBills()" style="font-weight: 700; padding: 0.45rem 1.15rem;">
               🖨️ Print Active Cycle Bills (2 in One Paper, A-Z)
+            </button>
+            <button id="btn-print-full-cycle" type="button" class="btn btn-primary btn-sm" onclick="printFullCyclePack()" style="font-weight: 700; padding: 0.45rem 1.15rem;">
+              📄 Print Full Cycle
             </button>
             <button type="button" class="btn btn-sm" style="background: #25D366; color: white; border: none; font-weight: 700; padding: 0.45rem 1.15rem;" onclick="openSendAllBillsWorkflow()">
               📲 Send All Bills to Dealers (WhatsApp)
@@ -1883,6 +1921,7 @@
 
       <form onsubmit="submitRowEdit(event)">
         <input type="hidden" id="edit-modal-tx-id">
+        <input type="hidden" id="edit-modal-row-version" value="">
 
         <div class="form-grid" style="grid-template-columns: 1fr 2fr; margin-bottom: 0.85rem;">
           <div class="form-group">
@@ -1949,6 +1988,25 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- STALE ROW MERGE CONFLICT DIALOG -->
+  <div class="modal" id="modal-merge-conflict">
+    <div class="modal-content" style="max-width: 680px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #fca5a5; padding-bottom: 0.75rem; margin-bottom: 1rem;">
+        <h3 style="color: #b91c1c; font-size: 1.15rem; margin: 0;">⚠️ Concurrent Edit Conflict (Stale Version)</h3>
+        <button type="button" class="btn btn-sm btn-outline" onclick="closeMergeConflictModal()">✕</button>
+      </div>
+      <p style="font-size: 0.85rem; color: #475569; margin-bottom: 1rem;">
+        Another device updated this record while you were editing or offline. Choose whether to keep the latest server version or overwrite with your changes.
+      </p>
+      <div id="merge-conflict-diff" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-bottom: 1.15rem;"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.65rem; flex-wrap: wrap;">
+        <button type="button" class="btn btn-outline" onclick="closeMergeConflictModal()">Cancel</button>
+        <button type="button" class="btn btn-outline" style="border-color: #0284c7; color: #0369a1; font-weight: 700;" onclick="resolveMergeKeepServer()">✅ Keep Server Version</button>
+        <button type="button" class="btn btn-primary" style="background: #dc2626; border-color: #dc2626; font-weight: 700;" onclick="resolveMergeUseMine()">⚠️ Overwrite With My Version</button>
+      </div>
     </div>
   </div>
 
@@ -2246,7 +2304,7 @@
     async function testCloudServerConnection() {
       const inp = document.getElementById('cloud-server-url-input');
       const targetBase = inp ? inp.value.trim().replace(/\/+$/, '') : '';
-      const url = `${targetBase}/api/time?_t=${Date.now()}`;
+      const url = `${targetBase}/api/ping?_t=${Date.now()}`;
       const resBox = document.getElementById('cloud-server-test-result');
       if (!resBox) return;
       resBox.style.display = 'block';
@@ -2264,7 +2322,7 @@
         resBox.style.background = '#f0fdf4';
         resBox.style.borderColor = '#86efac';
         resBox.style.color = '#15803d';
-        resBox.innerHTML = `✅ <strong>Connected!</strong> Latency: ${ms}ms &bull; Server Time (IST): <code>${esc(data.formatted || data.time)}</code>`;
+        resBox.innerHTML = `✅ <strong>Connected!</strong> Latency: ${ms}ms &bull; Server Time (IST): <code>${esc(data.server_time || data.formatted || data.time || '')}</code>`;
       } catch (err) {
         resBox.style.background = '#fef2f2';
         resBox.style.borderColor = '#fca5a5';
@@ -2932,7 +2990,77 @@
       alert(`⛔ PRINT ACCESS LOCKED\n\n${reason}\n\n⚠️ As soon as proper network is detected and local records match the database, printing will be automatically unlocked.`);
     }
 
+    let _lastSuccessfulSyncMs = 0;
+    let _lastSuccessfulSyncLabel = '--';
+
+    function canPerformDestructiveAction(actionLabel = 'this action') {
+      const queue = getOfflineQueue();
+      if (queue.length > 0 && (!navigator.onLine || isDeviceOffline)) {
+        return {
+          allowed: false,
+          reason: `Cannot perform ${actionLabel} while OFFLINE with ${queue.length} queued offline change(s). Reconnect and push the sync queue first so ledger history stays consistent.`
+        };
+      }
+      return { allowed: true };
+    }
+
+    function showDestructiveBlockedModal(reason) {
+      playChime('error');
+      alert(`⛔ ACTION BLOCKED (OFFLINE QUEUE NON-EMPTY)\n\n${reason}`);
+    }
+
+    function updateConnectionHealthUI() {
+      const queue = getOfflineQueue();
+      const qBadge = document.getElementById('sync-queue-badge');
+      const qCount = document.getElementById('sync-queue-count');
+      if (qCount) qCount.textContent = String(queue.length);
+      if (qBadge) {
+        if (queue.length > 0) {
+          qBadge.style.background = '#fef3c7';
+          qBadge.style.color = '#92400e';
+          qBadge.style.borderColor = '#f59e0b';
+        } else {
+          qBadge.style.background = '#f1f5f9';
+          qBadge.style.color = '#334155';
+          qBadge.style.borderColor = '#cbd5e1';
+        }
+      }
+
+      const chip = document.getElementById('connection-health-chip');
+      const stateEl = document.getElementById('connection-health-state');
+      const timeEl = document.getElementById('connection-last-sync');
+      if (!chip || !stateEl) return;
+
+      const staleMs = 15000;
+      const isOffline = !navigator.onLine || isDeviceOffline;
+      const isStale = !isOffline && (
+        queue.length > 0 ||
+        (_lastSuccessfulSyncMs > 0 && (Date.now() - _lastSuccessfulSyncMs) > staleMs)
+      );
+
+      if (isOffline) {
+        stateEl.textContent = 'OFFLINE';
+        chip.style.background = '#fef2f2';
+        chip.style.color = '#b91c1c';
+        chip.style.borderColor = '#fca5a5';
+      } else if (isStale) {
+        stateEl.textContent = 'STALE-SYNC';
+        chip.style.background = '#fffbeb';
+        chip.style.color = '#b45309';
+        chip.style.borderColor = '#fcd34d';
+      } else {
+        stateEl.textContent = 'ONLINE';
+        chip.style.background = '#ecfdf5';
+        chip.style.color = '#065f46';
+        chip.style.borderColor = '#34d399';
+      }
+      if (timeEl) {
+        timeEl.textContent = `Sync: ${_lastSuccessfulSyncLabel}`;
+      }
+    }
+
     function updatePrintLockUI() {
+      updateConnectionHealthUI();
       const check = canAccessPrint();
       const queue = getOfflineQueue();
 
@@ -2996,6 +3124,7 @@
       // Enable/disable print buttons visually
       const printBtns = [
         document.getElementById('btn-print-active-cycle'),
+        document.getElementById('btn-print-full-cycle'),
         document.querySelector("button[onclick='printAllDealersCycle()']"),
         document.querySelector("button[onclick='printAllFromSections()']")
       ];
@@ -3037,6 +3166,20 @@
             operations: queue
           })
         });
+        if (res.status === 409) {
+          const conflict = await res.json().catch(() => ({}));
+          if (conflict && conflict.error === 'stale' && conflict.server_row) {
+            const firstStaleOp = queue.find(op => op.action === 'UPDATE' || op.action === 'VOID') || queue[0];
+            openMergeConflictModal({
+              mode: 'sync',
+              txId: (firstStaleOp && firstStaleOp.transaction_id) || (conflict.server_row.transaction && conflict.server_row.transaction.transaction_id),
+              localPayload: firstStaleOp ? (firstStaleOp.payload || { reason: firstStaleOp.reason }) : {},
+              serverRow: conflict.server_row,
+              queueOp: firstStaleOp,
+            });
+            return;
+          }
+        }
         if (!res.ok) throw new Error('Push failed: ' + res.status);
         const data = await res.json();
         if (data.success) {
@@ -3048,6 +3191,8 @@
           // Refresh all data from database into local storage
           await pullAuthoritativeDataToLocalStorage();
           _lastSyncVersion = data.version;
+          _lastSuccessfulSyncMs = Date.now();
+          _lastSuccessfulSyncLabel = new Date().toLocaleTimeString('en-IN', { timeZone: SERVER_TZ, hour12: false });
           updatePrintLockUI();
           broadcastLocalDataChange();
         }
@@ -3111,6 +3256,8 @@
         const state = await res.json();
         if (!state || typeof state.version === 'undefined') return;
         isDeviceOffline = false;
+        _lastSuccessfulSyncMs = Date.now();
+        _lastSuccessfulSyncLabel = new Date().toLocaleTimeString('en-IN', { timeZone: SERVER_TZ, hour12: false });
 
         const badge = document.getElementById('multi-device-sync-badge');
         const dot = document.getElementById('sync-dot');
@@ -3313,6 +3460,8 @@
       checkDataRetention();
       loadMonthlyBillSummary();
       loadMirrorStatus();
+      loadOwnerNotifications();
+      renderPwaInstallStateBanner();
       startMultiDeviceSync();
       setInterval(() => { syncServerTime(); loadMirrorStatus(); }, 60000);
 
@@ -3375,11 +3524,25 @@
       try {
         const todayInput = document.getElementById('tx-date');
         const today = (todayInput ? todayInput.value : '') || new Date().toISOString().split('T')[0];
-        const [batchRes, auditRes, dispatchRes] = await Promise.all([
+        const [batchRes, auditRes, dispatchRes, notifRes, costRes] = await Promise.all([
           fetch(`/api/daily-batch?date=${today}&_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null),
           fetch('/api/approvals?status=PENDING', { cache: 'no-store' }).then(r => r.json()).catch(() => []),
-          fetch('/api/cycle/status', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
+          fetch('/api/cycle/status', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
+          fetch('/api/owner/notifications', { cache: 'no-store' }).then(r => r.json()).catch(() => ({ notifications: [], unread_count: 0 })),
+          fetch('/api/messaging/costs', { cache: 'no-store' }).then(r => r.json()).catch(() => null)
         ]);
+        renderOwnerNotifications(notifRes);
+        if (costRes) {
+          const elTotal = document.getElementById('owner-messaging-cost-total');
+          const elBreak = document.getElementById('owner-messaging-cost-breakdown');
+          if (elTotal) elTotal.textContent = `${costRes.currency || 'INR'} ${(costRes.total_cost || 0).toFixed(2)}`;
+          if (elBreak) {
+            const cats = costRes.by_category || [];
+            elBreak.textContent = cats.length
+              ? cats.map(c => `${c.category}: ${c.message_count} msg(s) (${c.currency} ${Number(c.total_cost || 0).toFixed(2)})`).join(' · ')
+              : 'No billable webhook pricing events recorded this month yet.';
+          }
+        }
 
         if (batchRes) {
           const sum = batchRes.summary || {};
@@ -3456,6 +3619,74 @@
       } catch (err) {
         console.warn('loadOwnerDashboard error:', err);
       }
+    }
+
+    async function loadOwnerNotifications() {
+      try {
+        const res = await fetch('/api/owner/notifications?_t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        renderOwnerNotifications(data);
+      } catch (e) {}
+    }
+
+    function renderOwnerNotifications(data) {
+      const notifications = (data && data.notifications) || [];
+      const unreadCount = (data && data.unread_count) || 0;
+      const tabBadge = document.getElementById('badge-owner-cycle-ready');
+      if (tabBadge) {
+        if (unreadCount > 0) {
+          tabBadge.textContent = unreadCount;
+          tabBadge.style.display = 'inline-block';
+        } else {
+          tabBadge.style.display = 'none';
+        }
+      }
+      const card = document.getElementById('owner-cycle-ready-card');
+      const countEl = document.getElementById('owner-cycle-ready-count');
+      const listEl = document.getElementById('owner-cycle-ready-list');
+      if (!card || !listEl) return;
+
+      const cycleReady = notifications.filter(n => n.notification_type === 'cycle_ready' && (n.pending_count > 0 || n.status === 'UNREAD'));
+      if (cycleReady.length === 0) {
+        card.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+      }
+      card.style.display = 'block';
+      if (countEl) countEl.textContent = cycleReady.reduce((s, n) => s + (n.pending_count || 0), 0) || cycleReady.length;
+      listEl.innerHTML = cycleReady.map(n => {
+        const dealers = n.pending_dealers || [];
+        const dealerTags = dealers.map(d =>
+          `<span style="display:inline-block;background:white;border:1px solid #fca5a5;border-radius:4px;padding:2px 7px;margin:2px 4px 2px 0;font-size:0.78rem;">` +
+          `<strong>${esc(d.dealer_name)}</strong> (#${esc(d.bill_no)} · ${esc(d.print_status || 'NOT_PRINTED')} / ${esc(d.status)})</span>`
+        ).join('');
+        return `
+          <div style="background:white;border:1px solid #fecaca;border-radius:6px;padding:0.75rem;margin-bottom:0.6rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <strong style="color:#991b1b;">${esc(n.title)}</strong>
+              <div style="display:flex;gap:0.4rem;">
+                <button type="button" class="btn btn-sm btn-primary" onclick="switchTab('tab-print')">🖨️ Print Full Cycle</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="switchTab('tab-dispatch')">📲 WhatsApp Dispatch</button>
+                <button type="button" class="btn btn-sm btn-outline" onclick="ackOwnerNotification('${esc(n.notification_id)}')">✓ Dismiss</button>
+              </div>
+            </div>
+            <div style="margin-top:0.4rem;color:#7f1d1d;">${esc(n.message)}</div>
+            <div style="margin-top:0.45rem;">${dealerTags || '<em>All dealers handled.</em>'}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function ackOwnerNotification(notificationId) {
+      try {
+        await fetch('/api/owner/notifications/ack', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ notification_id: notificationId, actor: 'OWNER' })
+        });
+        await loadOwnerNotifications();
+      } catch (e) {}
     }
 
     async function verifyOwnerAuditChain() {
@@ -4298,6 +4529,11 @@
 
     // Save Daily Batch (Operator finalizes day)
     async function saveDayRecord() {
+      const guard = canPerformDestructiveAction('saving/finalizing daily batch');
+      if (!guard.allowed) {
+        showDestructiveBlockedModal(guard.reason);
+        return;
+      }
       const dateVal = document.getElementById('tx-date').value;
       if (!confirm(`Save and finalize daily records for ${dateVal}? Once saved, dealer separated sections will be ready for Owner authentication.`)) return;
 
@@ -4321,6 +4557,11 @@
 
     // Authenticate Daily Batch (Owner authorization)
     async function authenticateDayRecord() {
+      const guard = canPerformDestructiveAction('authenticating/locking daily batch');
+      if (!guard.allowed) {
+        showDestructiveBlockedModal(guard.reason);
+        return;
+      }
       const dateVal = document.getElementById('tx-date').value;
       if (!confirm(`🛡️ Confirm Owner verification for ${dateVal}?\nThis marks the day verified. Any later correction is permanently recorded in history.`)) return;
 
@@ -4478,7 +4719,8 @@
       }
 
       document.getElementById('edit-modal-tx-id').value = txId;
-      document.getElementById('edit-modal-bill-badge').textContent = `Bill #${tx.transaction_number}`;
+      document.getElementById('edit-modal-row-version').value = tx.row_version || 1;
+      document.getElementById('edit-modal-bill-badge').textContent = `Bill #${tx.transaction_number} (v${tx.row_version || 1})`;
       document.getElementById('edit-modal-serial-no').value = tx.serial_no || tx.dealer_serial_no || 1;
       document.getElementById('edit-modal-dealer-name').value = (tx.party_name_snapshot || '').toUpperCase();
 
@@ -4610,6 +4852,9 @@
         return;
       }
 
+      const rowVersionRaw = document.getElementById('edit-modal-row-version').value;
+      const rowVersion = rowVersionRaw ? parseInt(rowVersionRaw, 10) : null;
+
       const payload = {
         serial_no: serialNo,
         dealer_name: dealerName,
@@ -4620,7 +4865,8 @@
         rate: rate,
         reason: reason,
         apply_reduction: true,
-        operator: 'OPERATOR'
+        operator: 'OPERATOR',
+        row_version: rowVersion
       };
 
       // If device is offline, apply offline local update directly
@@ -4636,6 +4882,15 @@
           body: JSON.stringify(payload)
         });
         const d = await res.json();
+        if (res.status === 409 && d && d.error === 'stale' && d.server_row) {
+          openMergeConflictModal({
+            mode: 'edit',
+            txId: txId,
+            localPayload: payload,
+            serverRow: d.server_row,
+          });
+          return;
+        }
         if (d.success) {
           if (d.transaction) {
             const tDealerId = d.transaction.dealer_id;
@@ -4705,6 +4960,7 @@
         pushToOfflineQueue({
           action: 'UPDATE',
           transaction_id: txId,
+          row_version: payload.row_version || rec.row_version || 1,
           payload: payload
         });
 
@@ -4736,6 +4992,11 @@
     }
 
     async function voidFromEditModal() {
+      const guard = canPerformDestructiveAction('voiding a transaction');
+      if (!guard.allowed) {
+        showDestructiveBlockedModal(guard.reason);
+        return;
+      }
       const txId = document.getElementById('edit-modal-tx-id').value;
       const sl = document.getElementById('edit-modal-serial-no').value;
       const dealer = document.getElementById('edit-modal-dealer-name').value;
@@ -4815,6 +5076,97 @@
     }
 
     // Owner Dealer Reassign Modal
+    let _activeMergeConflict = null;
+
+    function openMergeConflictModal(conflict) {
+      _activeMergeConflict = conflict;
+      const box = document.getElementById('merge-conflict-diff');
+      const modal = document.getElementById('modal-merge-conflict');
+      if (!box || !modal) return;
+      const srvTx = (conflict.serverRow && conflict.serverRow.transaction) || {};
+      const srvLine = (conflict.serverRow && conflict.serverRow.lines && conflict.serverRow.lines[0]) || {};
+      const mine = conflict.localPayload || {};
+      box.innerHTML = `
+        <div style="background: #fff7ed; border: 1.5px solid #fdba74; border-radius: 8px; padding: 0.75rem; font-size: 0.82rem;">
+          <div style="font-weight: 800; color: #9a3412; margin-bottom: 0.45rem;">Your Local Version (v${esc(mine.row_version || '?')})</div>
+          <div>Dealer: <strong>${esc(mine.dealer_name || '-')}</strong></div>
+          <div>Flower: <strong>${esc(mine.flower_name || '-')}</strong></div>
+          <div>Qty: <strong>${esc(mine.quantity ?? '-')}</strong></div>
+          <div>Rate: <strong>₹${esc(mine.rate ?? '-')}</strong></div>
+          <div>Reason: <em>${esc(mine.reason || '-')}</em></div>
+        </div>
+        <div style="background: #f0f9ff; border: 1.5px solid #7dd3fc; border-radius: 8px; padding: 0.75rem; font-size: 0.82rem;">
+          <div style="font-weight: 800; color: #0369a1; margin-bottom: 0.45rem;">Server Version (v${esc(srvTx.row_version || '?')})</div>
+          <div>Dealer: <strong>${esc(srvTx.party_name_snapshot || '-')}</strong></div>
+          <div>Flower: <strong>${esc(srvLine.flower_name_snapshot || '-')}</strong></div>
+          <div>Qty: <strong>${esc(srvLine.original_quantity ?? '-')}</strong></div>
+          <div>Rate: <strong>₹${esc(srvLine.rate_per_unit ?? '-')}</strong></div>
+          <div>Total: <strong>₹${esc(srvTx.total_amount ?? '-')}</strong></div>
+        </div>
+      `;
+      modal.classList.add('active');
+    }
+
+    function closeMergeConflictModal() {
+      _activeMergeConflict = null;
+      const modal = document.getElementById('modal-merge-conflict');
+      if (modal) modal.classList.remove('active');
+    }
+
+    async function resolveMergeKeepServer() {
+      const conflict = _activeMergeConflict;
+      closeMergeConflictModal();
+      closeRowEditModal();
+      if (conflict && conflict.mode === 'sync' && conflict.txId) {
+        const remaining = getOfflineQueue().filter(op => op.transaction_id !== conflict.txId);
+        saveOfflineQueue(remaining);
+      }
+      await pullAuthoritativeDataToLocalStorage();
+      await loadDailyRecords();
+      await loadDealerSections();
+      updatePrintLockUI();
+    }
+
+    async function resolveMergeUseMine() {
+      const conflict = _activeMergeConflict;
+      if (!conflict) return;
+      const srvVer = (conflict.serverRow && conflict.serverRow.transaction && conflict.serverRow.transaction.row_version) || 1;
+      if (conflict.mode === 'sync') {
+        const q = getOfflineQueue().map(op => {
+          if (op.transaction_id === conflict.txId) {
+            return { ...op, row_version: srvVer, payload: { ...(op.payload || {}), row_version: srvVer } };
+          }
+          return op;
+        });
+        saveOfflineQueue(q);
+        closeMergeConflictModal();
+        await syncOfflineQueueWithDatabase();
+        return;
+      }
+      const payload = { ...(conflict.localPayload || {}), row_version: srvVer };
+      try {
+        const res = await fetch(`/api/transactions/${conflict.txId}`, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        if (res.status === 409 && d && d.error === 'stale' && d.server_row) {
+          openMergeConflictModal({ ...conflict, serverRow: d.server_row });
+          return;
+        }
+        if (d && d.success) {
+          closeMergeConflictModal();
+          closeRowEditModal();
+          await loadDailyRecords();
+          await loadDealerSections();
+          broadcastLocalDataChange();
+        }
+      } catch (e) {
+        alert('Failed to apply merge: ' + e.message);
+      }
+    }
+
     function openReassignModal(txId) {
       const tx = activeTxCache[txId];
       if (!tx) return;
@@ -4829,6 +5181,11 @@
 
     async function submitDealerReassign(e) {
       e.preventDefault();
+      const guard = canPerformDestructiveAction('reassigning a dealer bill');
+      if (!guard.allowed) {
+        showDestructiveBlockedModal(guard.reason);
+        return;
+      }
       const txId = document.getElementById('reassign-tx-id').value;
       const newDealerId = document.getElementById('reassign-new-dealer-select').value;
       const reason = document.getElementById('reassign-reason').value;
@@ -4860,6 +5217,11 @@
     }
 
     async function voidDailyRecord(txId, slNo, dealerName) {
+      const guard = canPerformDestructiveAction('voiding a transaction');
+      if (!guard.allowed) {
+        showDestructiveBlockedModal(guard.reason);
+        return;
+      }
       const reason = prompt(`Void entry ${slNo ? 'Sl #' + slNo : ''} (${dealerName})?\n\nThe record is retained and marked CANCELLED. Enter a reason:`, 'Correction / cancelled sale');
       if (reason === null) return;
       if (!reason.trim()) {
@@ -5387,6 +5749,26 @@
         return;
       }
       await loadCyclePrintPreview(true);
+    }
+
+    async function printFullCyclePack() {
+      const printCheck = canAccessPrint();
+      if (!printCheck.allowed) {
+        showPrintBlockedModal(printCheck.reason);
+        return;
+      }
+      const cycleKey = (window.printState && (window.printState.activeCycleId || window.printState.cycleKey))
+        || (typeof getCurrentCycleInfo === 'function' ? getCurrentCycleInfo().cycleId : '');
+      if (!cycleKey) {
+        alert('No billing cycle selected.');
+        return;
+      }
+      const url = `/api/cycle/print-pack?cycle_key=${encodeURIComponent(cycleKey)}&mark_printed=1`;
+      window.open(url, '_blank');
+      setTimeout(() => {
+        loadOwnerNotifications();
+        if (typeof loadDispatchList === 'function') loadDispatchList();
+      }, 1200);
     }
 
     async function printAllDealersCycle() {
@@ -6500,9 +6882,12 @@
     function dispatchStatusBadge(status) {
       const colors = {
         SENT: 'background:#ecfdf5;color:#047857;border:1px solid #86efac;',
+        DELIVERED: 'background:#d1fae5;color:#065f46;border:1px solid #34d399;',
+        READ: 'background:#dbeafe;color:#1e40af;border:1px solid #60a5fa;',
         QUEUED: 'background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;',
         SENDING: 'background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;',
         FAILED: 'background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;',
+        FAILED_MANUAL: 'background:#7f1d1d;color:#ffffff;border:1px solid #7f1d1d;',
         PENDING_CONFIG: 'background:#fffbeb;color:#92400e;border:1px solid #fcd34d;',
         MISSING_PHONE: 'background:#fef2f2;color:#9a3412;border:1px solid #fdba74;'
       };
@@ -6793,7 +7178,8 @@
         }
         tbody.innerHTML = rows.map(r => {
           const sent = r.sent_at ? String(r.sent_at).replace('T', ' ') : '-';
-          const isSent = r.status === 'SENT';
+          const isSent = r.status === 'SENT' || r.status === 'DELIVERED' || r.status === 'READ';
+          const errText = r.error_code ? `[${r.error_code}] ${r.last_error || ''}` : (r.last_error || '');
           const isMissingPhone = r.status === 'MISSING_PHONE';
           const rawPhone = r.recipient || r.dealer_phone || '';
           let recipientDisplay = '';
@@ -6822,15 +7208,19 @@
           const actionBtn = isSent ? '' :
             `<button type="button" class="btn btn-sm btn-outline" onclick="retryCycleBill('${esc(r.dispatch_id)}')">🔁 Send</button>`;
 
+          const printBadge = (r.print_status === 'PRINTED')
+            ? `<span style="background:#dcfce7;color:#166534;padding:1px 6px;border-radius:4px;font-size:0.72rem;font-weight:700;">🖨️ PRINTED</span>`
+            : `<span style="background:#f1f5f9;color:#475569;padding:1px 6px;border-radius:4px;font-size:0.72rem;font-weight:600;">NOT_PRINTED</span>`;
+
           return `
             <tr>
               <td><strong>${esc(r.dealer_name)}</strong></td>
               <td><code>#${esc(r.bill_no)}</code></td>
               <td>${recipientDisplay}</td>
-              <td>${dispatchStatusBadge(r.status)}</td>
+              <td>${dispatchStatusBadge(r.status)} <div style="margin-top:3px;">${printBadge}</div></td>
               <td style="text-align:center;">${esc(r.attempts || 0)}</td>
               <td style="font-size:0.76rem;">${esc(sent)}</td>
-              <td style="font-size:0.74rem;color:#b91c1c;max-width:240px;">${esc(r.last_error || '')}</td>
+              <td style="font-size:0.74rem;color:#b91c1c;max-width:240px;">${esc(errText)}</td>
               <td style="white-space:nowrap;">
                 <button type="button" class="btn btn-sm btn-outline" onclick="downloadCycleBill('${esc(r.dispatch_id)}')">📄 PDF</button>
                 ${actionBtn}
@@ -7319,10 +7709,10 @@
       const help = document.getElementById('device-modal-help');
 
       const net = _cachedNetConfig || {};
-      let localUrl = window.location.origin;
-      if (net.urls && net.urls.length > 0) localUrl = net.urls[0];
+      let localUrl = net.public_url || net.canonical_base_url || window.location.origin;
+      if (!net.public_url && net.urls && net.urls.length > 0) localUrl = net.urls[0];
       const customCloud = getEffectiveServerUrl();
-      const cloudUrl = customCloud || net.tunnel_url || '';
+      const cloudUrl = customCloud || net.public_url || net.tunnel_url || '';
 
       if (mode === 'TUNNEL') {
         if (btnLocal) { btnLocal.className = 'btn btn-sm btn-outline'; btnLocal.style.background = ''; btnLocal.style.color = ''; }
@@ -7398,17 +7788,70 @@
       });
     }
 
-    // Hash Navigation (e.g., #owner for Executive Console, #dispatch for WhatsApp, #devices for QR sync)
+    function renderPwaInstallStateBanner() {
+      const banner = document.getElementById('pwa-install-push-banner');
+      const textEl = document.getElementById('pwa-install-push-text');
+      const pushBtn = document.getElementById('pwa-banner-push-btn');
+      if (!banner || !textEl) return;
+      try {
+        if (sessionStorage.getItem('nms_pwa_banner_dismissed') === '1') return;
+      } catch (e) {}
+
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const pushSupported = ('Notification' in window) && ('serviceWorker' in navigator);
+
+      if (isIOS) {
+        banner.style.display = 'flex';
+        banner.style.background = '#fffbeb';
+        banner.style.borderColor = '#fde68a';
+        banner.style.color = '#92400e';
+        textEl.innerHTML = isStandalone
+          ? '📱 <strong>iOS App Installed (Home Screen)</strong> — Note: iOS Safari Web Push is limited &amp; background exact alarms are restricted by iOS. Daily 10:00 &amp; 20:00 IST reminders are delivered reliably via <strong>WhatsApp</strong>.'
+          : '📱 <strong>iPhone / iPad Notice:</strong> iOS Safari does not support background Web Push in browser tabs. Tap <strong>Share → Add to Home Screen</strong> to install; reliable 10:00/20:00 reminders come via <strong>WhatsApp</strong>.';
+        if (pushBtn) pushBtn.style.display = (isStandalone && pushSupported && Notification.permission === 'default') ? 'inline-flex' : 'none';
+      } else {
+        banner.style.display = 'flex';
+        const installLabel = isStandalone ? 'App Installed (Standalone)' : 'Browser Mode (Install via ⋮ → Install App)';
+        const pushLabel = pushSupported
+          ? `Browser notifications: ${Notification.permission} (best-effort; primary reminders via WhatsApp & Android app)`
+          : 'Browser Web Push unavailable (primary reminders via WhatsApp)';
+        textEl.innerHTML = `📲 <strong>PWA Status:</strong> ${esc(installLabel)} &middot; ${esc(pushLabel)}`;
+        if (pushBtn) pushBtn.style.display = (pushSupported && Notification.permission === 'default') ? 'inline-flex' : 'none';
+      }
+    }
+
+    function dismissPwaPushBanner() {
+      const banner = document.getElementById('pwa-install-push-banner');
+      if (banner) banner.style.display = 'none';
+      try { sessionStorage.setItem('nms_pwa_banner_dismissed', '1'); } catch (e) {}
+    }
+
+    async function requestBestEffortPush() {
+      if (!('Notification' in window)) {
+        alert('Browser notifications are not supported on this device. WhatsApp reminders remain active.');
+        return;
+      }
+      try {
+        await Notification.requestPermission();
+      } catch (e) {}
+      renderPwaInstallStateBanner();
+    }
+
+    // Hash Navigation (e.g., #owner for Executive Console, #tab-daily for Android alarm, #dispatch for WhatsApp, #devices for QR sync)
     function handleHashRouting() {
       const hash = (window.location.hash || '').toLowerCase();
-      if (hash === '#owner') {
+      if (hash === '#owner' || hash === '#tab-owner') {
         switchTab('tab-owner');
-      } else if (hash === '#dispatch') {
+      } else if (hash === '#dispatch' || hash === '#tab-dispatch') {
         switchTab('tab-dispatch');
-      } else if (hash === '#approvals') {
+      } else if (hash === '#approvals' || hash === '#tab-approvals') {
         switchTab('tab-approvals');
-      } else if (hash === '#daily') {
+      } else if (hash === '#daily' || hash === '#tab-daily') {
         switchTab('tab-daily');
+      } else if (hash === '#print' || hash === '#tab-print') {
+        switchTab('tab-print');
       } else if (hash === '#devices') {
         openConnectDeviceModal();
       }

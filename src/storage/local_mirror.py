@@ -41,7 +41,7 @@ class LocalMirror:
     STATE_NAME = "journal.state.json"
     SNAPSHOTS_DIR = "snapshots"
 
-    def __init__(self, db_manager, local_dir: str):
+    def __init__(self, db_manager, local_dir: str, auto_sync: bool = True):
         self.db = db_manager
         self.local_dir = os.path.abspath(local_dir)
         self.journal_path = os.path.join(self.local_dir, self.JOURNAL_NAME)
@@ -56,10 +56,11 @@ class LocalMirror:
 
         # Backfill anything committed before the mirror existed, then keep the
         # snapshot fresh from the first run onwards.
-        try:
-            self.sync()
-        except Exception as exc:  # never block the app from starting
-            logger.error("Initial local mirror sync failed: %s", exc)
+        if auto_sync:
+            try:
+                self.sync()
+            except Exception as exc:  # never block the app from starting
+                logger.error("Initial local mirror sync failed: %s", exc)
 
     # ------------------------------------------------------------------ state
     def _read_state(self):

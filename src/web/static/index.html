@@ -2040,25 +2040,25 @@
       </div>
 
       <p style="font-size: 0.88rem; color: #475569; margin-top: 0; margin-bottom: 1.25rem;">
-        NMS Flora is engineered to run seamlessly across all your devices simultaneously: <strong>Windows PC</strong>, <strong>Linux</strong>, <strong>Android Phones</strong>, and <strong>Tablets / iPads</strong> on the same Wi-Fi network without cables or app-store fees.
+        NMS Flora is engineered to run seamlessly across all your devices simultaneously: <strong>Android Phones</strong>, <strong>Tablets / iPads</strong>, <strong>Windows PC</strong>, and <strong>Laptops</strong> without requiring the same Wi-Fi router. Connect anywhere in the world on 4G/5G mobile data or any internet connection!
       </p>
 
-      <!-- Section 1: Android & Tablet Wi-Fi Access with Live QR Code -->
+      <!-- Section 1: Android & Tablet Worldwide Cloud Access with Live QR Code -->
       <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 8px; padding: 1.25rem; margin-bottom: 1.25rem;">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 0.75rem;">
           <h4 style="margin: 0; color: #166534; font-size: 1.05rem; display: flex; align-items: center; gap: 6px;">
             <span>📲</span> Android Phones &amp; Tablets (iPad / Samsung Galaxy Tab)
           </h4>
-          <span class="badge" style="background: #22c55e; color: white; font-weight: 700;">Zero Install Fee</span>
+          <span class="badge" style="background: #0284c7; color: white; font-weight: 700;">24/7 Cloud Ready</span>
         </div>
 
         <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap;">
           <span style="font-size: 0.78rem; font-weight: 700; color: #475569;">Access Mode:</span>
-          <button type="button" id="btn-net-mode-local" class="btn btn-sm" onclick="switchNetworkModalMode('LOCAL')" style="background: #16a34a; color: white; font-weight: 700; border: none; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
-            📶 Shop Wi-Fi (LAN)
+          <button type="button" id="btn-net-mode-tunnel" class="btn btn-sm" onclick="switchNetworkModalMode('TUNNEL')" style="background: #0284c7; color: white; font-weight: 700; border: none; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
+            🌍 24/7 Cloud &amp; Remote Access (4G/5G / Any Device)
           </button>
-          <button type="button" id="btn-net-mode-tunnel" class="btn btn-sm btn-outline" onclick="switchNetworkModalMode('TUNNEL')" style="font-weight: 700; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
-            🌍 24/7 Remote / Night Access (4G/5G)
+          <button type="button" id="btn-net-mode-local" class="btn btn-sm btn-outline" onclick="switchNetworkModalMode('LOCAL')" style="font-weight: 700; padding: 4px 12px; border-radius: 4px; font-size: 0.78rem; cursor: pointer;">
+            📶 Local Host Mode
           </button>
         </div>
 
@@ -7307,7 +7307,7 @@
     // 14. MULTI-DEVICE & 24/7 TUNNEL DEPLOYMENT
     // ==========================================
     let _cachedNetConfig = null;
-    let _activeModalNetMode = 'LOCAL';
+    let _activeModalNetMode = 'TUNNEL';
 
     function switchNetworkModalMode(mode) {
       _activeModalNetMode = mode;
@@ -7321,41 +7321,44 @@
       const net = _cachedNetConfig || {};
       let localUrl = window.location.origin;
       if (net.urls && net.urls.length > 0) localUrl = net.urls[0];
-      const tunnelUrl = net.tunnel_url || '';
+      const customCloud = getEffectiveServerUrl();
+      const cloudUrl = customCloud || net.tunnel_url || '';
 
       if (mode === 'TUNNEL') {
         if (btnLocal) { btnLocal.className = 'btn btn-sm btn-outline'; btnLocal.style.background = ''; btnLocal.style.color = ''; }
         if (btnTunnel) { btnTunnel.className = 'btn btn-sm'; btnTunnel.style.background = '#0284c7'; btnTunnel.style.color = 'white'; }
 
-        if (label) label.textContent = '🌍 24/7 Remote Access URL (Anywhere on 4G/5G / Night):';
-        if (tunnelUrl) {
+        if (label) label.textContent = '🌍 24/7 Cloud & Remote Access URL (Any Device, Anywhere on 4G/5G):';
+        if (cloudUrl) {
           if (urlInput) {
-            urlInput.value = tunnelUrl;
+            urlInput.value = cloudUrl;
             urlInput.style.borderColor = '#0284c7';
             urlInput.style.color = '#0369a1';
           }
-          if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(tunnelUrl)}&t=${Date.now()}`;
-          if (help) help.innerHTML = '🟢 <strong>24/7 Remote Tunnel Active!</strong> Open this link from home or on mobile data at night. All changes sync in real-time.';
+          if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(cloudUrl)}&t=${Date.now()}`;
+          if (help) help.innerHTML = '🟢 <strong>24/7 Cloud Access Active!</strong> Open this link or scan QR on any phone, tablet, or laptop on mobile data (4G/5G) from anywhere in the world. No Wi-Fi router needed!';
         } else {
+          const fallbackUrl = window.location.origin;
           if (urlInput) {
-            urlInput.value = 'Run: sudo ./scripts/setup_cloudflare_tunnel.sh';
-            urlInput.style.borderColor = '#ea580c';
-            urlInput.style.color = '#c2410c';
+            urlInput.value = fallbackUrl;
+            urlInput.style.borderColor = '#0284c7';
+            urlInput.style.color = '#0369a1';
           }
-          if (help) help.innerHTML = '⚠️ <strong>Cloudflare Tunnel not started yet.</strong><br/>To enable 24/7 night access, run: <code>sudo ./scripts/setup_cloudflare_tunnel.sh</code> in terminal.';
+          if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(fallbackUrl)}&t=${Date.now()}`;
+          if (help) help.innerHTML = '💡 <strong>Cloud Tunnel / Server Ready:</strong> To enable permanent worldwide access, run <code>scripts\\start_cloud_tunnel.bat</code> or set your cloud server URL in the Cloud Connection settings!';
         }
       } else {
         if (btnLocal) { btnLocal.className = 'btn btn-sm'; btnLocal.style.background = '#16a34a'; btnLocal.style.color = 'white'; }
         if (btnTunnel) { btnTunnel.className = 'btn btn-sm btn-outline'; btnTunnel.style.background = ''; btnTunnel.style.color = ''; }
 
-        if (label) label.textContent = '📶 Local Shop Wi-Fi URL:';
+        if (label) label.textContent = '📶 Local Host URL:';
         if (urlInput) {
           urlInput.value = localUrl;
           urlInput.style.borderColor = '#16a34a';
           urlInput.style.color = '#15803d';
         }
         if (qrImg) qrImg.src = `/api/system/qrcode?text=${encodeURIComponent(localUrl)}&t=${Date.now()}`;
-        if (help) help.textContent = 'Connect phone or tablet to the same Mandi Wi-Fi / Hotspot, then scan the QR code or open the URL in browser.';
+        if (help) help.textContent = 'Direct connection to local host server on current machine.';
       }
     }
 

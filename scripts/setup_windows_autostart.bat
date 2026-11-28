@@ -41,6 +41,11 @@ echo [1/3] Generating silent background launcher VBScript...
     echo WshShell.CurrentDirectory = "%PROJECT_DIR%"
     echo ' Run server completely hidden (0 window mode)
     echo WshShell.Run "%PY_EXE% src\web\app.py", 0, False
+    echo ' If cloud tunnel exists or cloudflared is present, start cloud tunnel silently too
+    echo Set fso = CreateObject^("Scripting.FileSystemObject"^)
+    echo If fso.FileExists^("%PROJECT_DIR%\cloudflared.exe"^) Or fso.FileExists^("%PROJECT_DIR%\scripts\start_cloud_tunnel.bat"^) Then
+    echo     WshShell.Run "cmd /c scripts\start_cloud_tunnel.bat", 0, False
+    echo End If
 ) > "%VBS_TARGET%"
 
 if exist "%VBS_TARGET%" (
